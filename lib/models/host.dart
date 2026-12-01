@@ -117,6 +117,133 @@ enum HostTransport {
       );
 }
 
+/// Which view of a session a host opens in when it is connected to.
+///
+/// Persisted as [name], same reasoning as [SshAuthMethod].
+enum HostOpenAs {
+  terminal,
+  files,
+
+  /// Straight to the host's remote desktop: what makes a saved host a
+  /// one-click way into a machine rather than into its shell.
+  desktop;
+
+  /// Unrecognised or absent reads as [terminal], what every host opened in
+  /// before this existed.
+  static HostOpenAs fromName(String? name) => HostOpenAs.values.firstWhere(
+        (v) => v.name == name,
+        orElse: () => HostOpenAs.terminal,
+      );
+}
+
+/// What kind of remote desktop a [DesktopChoice] remembers.
+enum DesktopChoiceKind {
+  /// The desktop someone is logged in to on the machine.
+  screen,
+
+  /// A virtual desktop running a whole desktop session.
+  virtualSession,
+
+  /// A virtual desktop running one program.
+  virtualApp,
+
+  /// A Mac's built-in Screen Sharing.
+  mac,
+}
+
+/// The remembered answer to "which desktop?" for one host, so opening its
+/// remote desktop again does not ask.
+///
+/// Plain text and flags only. The session is kept by name and the program
+/// as its command line, so this file does not import the service that
+/// starts virtual desktops, and a name that service no longer knows is its
+/// to turn down — at which point the person is simply asked again.
+///
+/// The screen size is not here: a virtual desktop is sized to the device
+/// that opens it, and a phone and a monitor should not share one.
+class DesktopChoice {
+  const DesktopChoice({
+    required this.kind,
+    this.session,
+    this.command,
+    this.label,
+    this.keepRunning = false,
+  });
+
+  final DesktopChoiceKind kind;
+
+  /// For [DesktopChoiceKind.virtualSession]: the session's stored name.
+  final String? session;
+
+  /// For [DesktopChoiceKind.virtualApp]: the command line to run.
+  final String? command;
+
+  /// For [DesktopChoiceKind.virtualApp]: what to call it, when the command
+  /// came from a list of installed programs rather than being typed.
+  final String? label;
+
+  /// For the two virtual kinds: "Keep running after I disconnect".
+  final bool keepRunning;
+
+  Map<String, dynamic> toJson() => {
+        'kind': kind.name,
+        if (session != null) 'session': session,
+        if (command != null) 'command': command,
+        if (label != null) 'label': label,
+        if (keepRunning) 'keepRunning': true,
+      };
+
+  /// Reads a stored choice, or null for anything that is not one: an
+  /// unknown kind, a session with no name, a program with no command.
+  ///
+  /// Null rather than a guess, because the cost of null is one extra
+  /// question and the cost of a wrong guess is starting something on a
+  /// server that nobody asked for.
+  static DesktopChoice? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    DesktopChoiceKind? kind;
+    for (final value in DesktopChoiceKind.values) {
+      if (value.name == json['kind']) kind = value;
+    }
+    if (kind == null) return null;
+    String? text(String key) => switch (json[key]) {
+          final String s when s.trim().isNotEmpty => s,
+          _ => null,
+        };
+    final session = text('session');
+    final command = text('command');
+    if (kind == DesktopChoiceKind.virtualSession && session == null) {
+      return null;
+    }
+    if (kind == DesktopChoiceKind.virtualApp && command == null) return null;
+    return DesktopChoice(
+      kind: kind,
+      session: kind == DesktopChoiceKind.virtualSession ? session : null,
+      command: kind == DesktopChoiceKind.virtualApp ? command : null,
+      label: kind == DesktopChoiceKind.virtualApp ? text('label') : null,
+      keepRunning: (kind == DesktopChoiceKind.virtualSession ||
+              kind == DesktopChoiceKind.virtualApp) &&
+          json['keepRunning'] == true,
+    );
+  }
+}
+
+/// A network card's hardware address in the one form the app stores,
+/// `aa:bb:cc:dd:ee:ff`, or null when [text] is not one.
+///
+/// Accepts what people paste: `AA-BB-CC-DD-EE-FF` from Windows,
+/// `aabb.ccdd.eeff` from a switch, bare hex. Anything else is null rather
+/// than a best effort — a Wake-on-LAN packet built from a mistyped address
+/// goes out, wakes nothing and reports no error.
+String? normaliseMacAddress(String? text) {
+  if (text == null) return null;
+  final hex = text.trim().toLowerCase().replaceAll(RegExp(r'[:\-.]'), '');
+  if (!RegExp(r'^[0-9a-f]{12}$').hasMatch(hex)) return null;
+  return [
+    for (var i = 0; i < 12; i += 2) hex.substring(i, i + 2),
+  ].join(':');
+}
+
 /// A remote machine the user connects to.
 ///
 /// This is the persistable half of a connection: it deliberately contains no
@@ -141,6 +268,9 @@ class Host {
     this.persistentSession = PersistentSession.off,
     this.certificate,
     this.transport = HostTransport.ssh,
+    this.openAs = HostOpenAs.terminal,
+    this.macAddress,
+    this.desktopChoice,
   });
 
   final String id;
@@ -222,6 +352,19 @@ class Host {
   /// See [HostTransport].
   final HostTransport transport;
 
+  /// See [HostOpenAs].
+  final HostOpenAs openAs;
+
+  /// The hardware address of this host's network card, for waking it with
+  /// Wake-on-LAN, always in [normaliseMacAddress]'s form. Null — the
+  /// ordinary case — when none was given: the host then cannot be woken,
+  /// and nothing else changes.
+  final String? macAddress;
+
+  /// See [DesktopChoice]. Null until the person asks for their answer to be
+  /// remembered.
+  final DesktopChoice? desktopChoice;
+
   /// `user@host` or `user@host:port` when the port is non-standard.
   String get target =>
       port == 22 ? '$username@$hostname' : '$username@$hostname:$port';
@@ -247,6 +390,9 @@ class Host {
     PersistentSession? persistentSession,
     String? certificate,
     HostTransport? transport,
+    HostOpenAs? openAs,
+    String? macAddress,
+    DesktopChoice? desktopChoice,
   }) {
     return Host(
       id: id ?? this.id,
@@ -266,6 +412,9 @@ class Host {
       persistentSession: persistentSession ?? this.persistentSession,
       certificate: certificate ?? this.certificate,
       transport: transport ?? this.transport,
+      openAs: openAs ?? this.openAs,
+      macAddress: macAddress ?? this.macAddress,
+      desktopChoice: desktopChoice ?? this.desktopChoice,
     );
   }
 
@@ -293,6 +442,9 @@ class Host {
         persistentSession: persistentSession,
         certificate: certificate,
         transport: transport,
+        openAs: openAs,
+        macAddress: macAddress,
+        desktopChoice: desktopChoice,
       );
 
   /// Reassigns this host's group, [group] null meaning Ungrouped.
@@ -319,6 +471,9 @@ class Host {
         persistentSession: persistentSession,
         certificate: certificate,
         transport: transport,
+        openAs: openAs,
+        macAddress: macAddress,
+        desktopChoice: desktopChoice,
       );
 
   /// Sets (or removes, with null) the certificate. Its own helper for the
@@ -341,6 +496,60 @@ class Host {
         persistentSession: persistentSession,
         certificate: certificate,
         transport: transport,
+        openAs: openAs,
+        macAddress: macAddress,
+        desktopChoice: desktopChoice,
+      );
+
+  /// Sets (or removes, with null) the Wake-on-LAN address. Its own helper
+  /// for the reason [withGroup] is one: [copyWith] cannot set a field back
+  /// to null, and clearing the field is how a person takes an address away.
+  Host withMacAddress(String? macAddress) => Host(
+        id: id,
+        label: label,
+        hostname: hostname,
+        port: port,
+        username: username,
+        authMethod: authMethod,
+        lastConnectedAt: lastConnectedAt,
+        group: group,
+        colorLabel: colorLabel,
+        startupCommand: startupCommand,
+        jumpHostId: jumpHostId,
+        legacyAlgorithms: legacyAlgorithms,
+        agentForwarding: agentForwarding,
+        x11Forwarding: x11Forwarding,
+        persistentSession: persistentSession,
+        certificate: certificate,
+        transport: transport,
+        openAs: openAs,
+        macAddress: macAddress,
+        desktopChoice: desktopChoice,
+      );
+
+  /// Remembers (or forgets, with null) which desktop this host opens.
+  /// Forgetting is how "ask me again" is said, which [copyWith] cannot do.
+  Host withDesktopChoice(DesktopChoice? desktopChoice) => Host(
+        id: id,
+        label: label,
+        hostname: hostname,
+        port: port,
+        username: username,
+        authMethod: authMethod,
+        lastConnectedAt: lastConnectedAt,
+        group: group,
+        colorLabel: colorLabel,
+        startupCommand: startupCommand,
+        jumpHostId: jumpHostId,
+        legacyAlgorithms: legacyAlgorithms,
+        agentForwarding: agentForwarding,
+        x11Forwarding: x11Forwarding,
+        persistentSession: persistentSession,
+        certificate: certificate,
+        transport: transport,
+        openAs: openAs,
+        macAddress: macAddress,
+        desktopChoice: desktopChoice,
       );
 
   Map<String, dynamic> toJson() => {
@@ -365,6 +574,11 @@ class Host {
           'persistentSession': persistentSession.name,
         if (certificate != null) 'certificate': certificate,
         if (transport != HostTransport.ssh) 'transport': transport.name,
+        // The same rule for what 1.6 added: a host that opens in a terminal,
+        // has no address to wake and no remembered desktop saves as before.
+        if (openAs != HostOpenAs.terminal) 'openAs': openAs.name,
+        if (macAddress != null) 'mac': macAddress,
+        if (desktopChoice != null) 'desktop': desktopChoice!.toJson(),
       };
 
   factory Host.fromJson(Map<String, dynamic> json) {
@@ -412,6 +626,19 @@ class Host {
         _ => null,
       },
       transport: HostTransport.fromName(json['transport'] as String?),
+      // Absent on every host saved before 1.6: opens in a terminal, cannot
+      // be woken, and is asked which desktop. A stored address that is not
+      // one, or a choice that cannot be read, becomes the same thing rather
+      // than failing the entry.
+      openAs: switch (json['openAs']) {
+        final String name => HostOpenAs.fromName(name),
+        _ => HostOpenAs.terminal,
+      },
+      macAddress: switch (json['mac']) {
+        final String mac => normaliseMacAddress(mac),
+        _ => null,
+      },
+      desktopChoice: DesktopChoice.fromJson(json['desktop']),
     );
   }
 }

@@ -391,6 +391,12 @@ With no remembered answer, the probe decides:
 The first time on each host, the app still explains what it uploads and
 asks. One click is every time after that.
 
+**The host form must carry the new fields.** `_buildHost` in
+`host_edit_screen.dart` builds a `Host` field by field, so until stream G
+adds `openAs`, `macAddress` and `desktopChoice` there, saving the form
+drops them. `Host.withMacAddress(null)` and `Host.withDesktopChoice(null)`
+are how a field is cleared; `copyWith` cannot.
+
 **Desktops filter.** A "Desktops" chip on the host list shows only hosts
 that open as a desktop.
 

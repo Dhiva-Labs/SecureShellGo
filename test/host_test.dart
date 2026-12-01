@@ -295,4 +295,235 @@ void main() {
       expect(cleared.toJson().containsKey('certificate'), isFalse);
     });
   });
+
+  group('the 1.6 per-host options', () {
+    const choice = DesktopChoice(
+      kind: DesktopChoiceKind.virtualSession,
+      session: 'xfce',
+      keepRunning: true,
+    );
+    const all = Host(
+      id: 'desk',
+      label: 'Study PC',
+      hostname: '192.168.1.40',
+      port: 22,
+      username: 'me',
+      authMethod: SshAuthMethod.privateKey,
+      openAs: HostOpenAs.desktop,
+      macAddress: '02:00:00:aa:bb:cc',
+      desktopChoice: choice,
+    );
+
+    test('a host using none of them saves exactly as before they existed',
+        () {
+      expect(
+        host.toJson().keys,
+        isNot(anyOf(contains('openAs'), contains('mac'), contains('desktop'))),
+      );
+    });
+
+    test('a host saved before 1.6 opens in a terminal and remembers nothing',
+        () {
+      final restored = Host.fromJson(const {
+        'id': 'old',
+        'hostname': 'old.example.com',
+        'username': 'root',
+        'authMethod': 'password',
+      });
+      expect(restored.openAs, HostOpenAs.terminal);
+      expect(restored.macAddress, isNull);
+      expect(restored.desktopChoice, isNull);
+    });
+
+    test('every option round-trips through JSON', () {
+      final restored = Host.fromJson(all.toJson());
+      expect(restored.openAs, HostOpenAs.desktop);
+      expect(restored.macAddress, '02:00:00:aa:bb:cc');
+      expect(restored.desktopChoice!.kind, DesktopChoiceKind.virtualSession);
+      expect(restored.desktopChoice!.session, 'xfce');
+      expect(restored.desktopChoice!.keepRunning, isTrue);
+      for (final view in HostOpenAs.values) {
+        expect(Host.fromJson(all.copyWith(openAs: view).toJson()).openAs, view);
+      }
+    });
+
+    test('unknown or damaged stored values fall back, and the host still loads',
+        () {
+      final restored = Host.fromJson({
+        ...all.toJson(),
+        'openAs': 'hologram',
+        'mac': 'not-a-mac',
+        'desktop': {'kind': 'teleport'},
+      });
+      expect(restored.id, 'desk');
+      expect(restored.openAs, HostOpenAs.terminal);
+      expect(restored.macAddress, isNull);
+      expect(restored.desktopChoice, isNull);
+
+      final wrongTypes = Host.fromJson({
+        ...all.toJson(),
+        'openAs': 3,
+        'mac': 42,
+        'desktop': 'screen',
+      });
+      expect(wrongTypes.openAs, HostOpenAs.terminal);
+      expect(wrongTypes.macAddress, isNull);
+      expect(wrongTypes.desktopChoice, isNull);
+    });
+
+    test('a stored address in another notation is read into the one form', () {
+      final restored = Host.fromJson({
+        ...all.toJson(),
+        'mac': '02-00-00-AA-BB-CC',
+      });
+      expect(restored.macAddress, '02:00:00:aa:bb:cc');
+    });
+
+    test('survive every helper that rebuilds a host field by field', () {
+      for (final rebuilt in [
+        all.withGroup('Other'),
+        all.withJumpHost('jump'),
+        all.withCertificate('ssh-ed25519-cert-v01@openssh.com AAAAC3 me'),
+        all.withMacAddress(all.macAddress),
+        all.withDesktopChoice(choice),
+        all.copyWith(label: 'Renamed'),
+      ]) {
+        expect(rebuilt.openAs, HostOpenAs.desktop);
+        expect(rebuilt.macAddress, '02:00:00:aa:bb:cc');
+        expect(rebuilt.desktopChoice, same(choice));
+      }
+    });
+
+    test('the two new helpers change only their own field', () {
+      const full = Host(
+        id: 'full',
+        label: 'Everything',
+        hostname: '10.0.0.9',
+        port: 2200,
+        username: 'ops',
+        authMethod: SshAuthMethod.agent,
+        group: 'Lab',
+        colorLabel: HostColorLabel.teal,
+        startupCommand: 'tmux a',
+        jumpHostId: 'bastion',
+        legacyAlgorithms: true,
+        agentForwarding: true,
+        x11Forwarding: true,
+        persistentSession: PersistentSession.screen,
+        certificate: 'ssh-ed25519-cert-v01@openssh.com AAAAC3 ops',
+        transport: HostTransport.mosh,
+        openAs: HostOpenAs.files,
+        macAddress: '02:00:00:00:00:01',
+        desktopChoice: choice,
+      );
+      Map<String, dynamic> without(Host h, String key) =>
+          h.toJson()..remove(key);
+
+      final moved = full.withMacAddress('02:00:00:00:00:02');
+      expect(moved.macAddress, '02:00:00:00:00:02');
+      expect(without(moved, 'mac'), without(full, 'mac'));
+
+      const other = DesktopChoice(kind: DesktopChoiceKind.screen);
+      final rechosen = full.withDesktopChoice(other);
+      expect(rechosen.desktopChoice, same(other));
+      expect(without(rechosen, 'desktop'), without(full, 'desktop'));
+    });
+
+    test('withMacAddress(null) and withDesktopChoice(null) clear, which '
+        'copyWith cannot do', () {
+      expect(all.copyWith(macAddress: null).macAddress, all.macAddress);
+      expect(all.copyWith(desktopChoice: null).desktopChoice, same(choice));
+
+      final unwakeable = all.withMacAddress(null);
+      expect(unwakeable.macAddress, isNull);
+      expect(unwakeable.toJson().containsKey('mac'), isFalse);
+
+      final askAgain = all.withDesktopChoice(null);
+      expect(askAgain.desktopChoice, isNull);
+      expect(askAgain.toJson().containsKey('desktop'), isFalse);
+    });
+  });
+
+  group('normaliseMacAddress', () {
+    test('reads the notations people paste into one form', () {
+      for (final typed in [
+        'AA:BB:CC:DD:EE:FF',
+        'aa-bb-cc-dd-ee-ff',
+        'aabb.ccdd.eeff',
+        'AABBCCDDEEFF',
+        '  aa:bb:cc:dd:ee:ff  ',
+      ]) {
+        expect(normaliseMacAddress(typed), 'aa:bb:cc:dd:ee:ff', reason: typed);
+      }
+    });
+
+    test('is null for anything that is not an address', () {
+      for (final typed in [
+        null,
+        '',
+        'aa:bb:cc:dd:ee',
+        'aa:bb:cc:dd:ee:ff:00',
+        'gg:bb:cc:dd:ee:ff',
+        '192.168.1.40',
+        'aa bb cc dd ee ff',
+      ]) {
+        expect(normaliseMacAddress(typed), isNull, reason: '$typed');
+      }
+    });
+  });
+
+  group('DesktopChoice', () {
+    test('each kind round-trips with the fields that belong to it', () {
+      const choices = [
+        DesktopChoice(kind: DesktopChoiceKind.screen),
+        DesktopChoice(kind: DesktopChoiceKind.mac),
+        DesktopChoice(
+          kind: DesktopChoiceKind.virtualSession,
+          session: 'xfce',
+          keepRunning: true,
+        ),
+        DesktopChoice(
+          kind: DesktopChoiceKind.virtualApp,
+          command: 'firefox --private-window',
+          label: 'Firefox',
+        ),
+      ];
+      for (final choice in choices) {
+        final restored = DesktopChoice.fromJson(choice.toJson())!;
+        expect(restored.kind, choice.kind);
+        expect(restored.session, choice.session);
+        expect(restored.command, choice.command);
+        expect(restored.label, choice.label);
+        expect(restored.keepRunning, choice.keepRunning);
+      }
+    });
+
+    test('a choice that could not be acted on reads as none', () {
+      expect(DesktopChoice.fromJson(null), isNull);
+      expect(DesktopChoice.fromJson('screen'), isNull);
+      expect(DesktopChoice.fromJson(const <String, dynamic>{}), isNull);
+      expect(
+        DesktopChoice.fromJson(const {'kind': 'virtualSession'}),
+        isNull,
+        reason: 'a session with no name',
+      );
+      expect(
+        DesktopChoice.fromJson(const {'kind': 'virtualApp', 'command': '  '}),
+        isNull,
+        reason: 'a program with no command',
+      );
+    });
+
+    test('fields that belong to another kind are dropped, not carried', () {
+      final restored = DesktopChoice.fromJson(const {
+        'kind': 'screen',
+        'session': 'xfce',
+        'command': 'rm -rf ~',
+        'keepRunning': true,
+      })!;
+      expect(restored.session, isNull);
+      expect(restored.command, isNull);
+      expect(restored.keepRunning, isFalse);
+    });
+  });
 }
