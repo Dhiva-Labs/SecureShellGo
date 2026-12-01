@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 
+import '../models/discovered_host.dart';
 import '../models/host.dart';
 import '../models/known_host.dart';
 import 'diagnostics_log.dart';
@@ -192,6 +193,18 @@ class HostKeyRejectedException extends SshConnectionException {
 /// wording. See `reconnect_policy.dart`.
 class SshAuthenticationException extends SshConnectionException {
   const SshAuthenticationException(super.message, {super.details});
+}
+
+/// Raised when the server could not be reached at all: its name did not
+/// resolve, nothing answered, the connection was refused, or there is no
+/// route to it.
+///
+/// A subclass for the reason [SshAuthenticationException] is one. These are
+/// the failures "Find on this network" is offered for — the server may
+/// simply have a new address — and telling them from the rest by matching
+/// on the message would stop working the next time the wording improved.
+class SshUnreachableException extends SshConnectionException {
+  const SshUnreachableException(super.message, {super.details});
 }
 
 /// Which leg of a jump-host connection went wrong.
@@ -586,6 +599,29 @@ class SshService {
 
   /// Decides what to do about each host key the server presents.
   final HostKeyPolicy policy;
+
+  /// Runs the handshake with [address] as far as the host key and stops.
+  ///
+  /// Nothing is trusted, nothing is stored, the policy is not consulted and
+  /// no sign-in is attempted: the server sees a client that hung up before
+  /// authenticating. Returns the key it presented, or null when there was
+  /// no SSH server to ask.
+  ///
+  /// It proposes the same algorithms [connect] does — with
+  /// [legacyAlgorithms], the same old ones too — so a server offers the key
+  /// type it would offer a real connection, which is the one the trust
+  /// store holds. [via] runs it over an existing channel instead of dialling
+  /// from this device, so a server can be asked through another.
+  ///
+  /// The shape is fixed by NETWORK_PLAN.md; stream A writes the body.
+  Future<ObservedHostKey?> probeHostKey(
+    String address,
+    int port, {
+    SSHSocket? via,
+    bool legacyAlgorithms = false,
+    Duration timeout = const Duration(seconds: 5),
+  }) =>
+      throw UnimplementedError('NETWORK_PLAN.md, stream A');
 
   static const Duration defaultTimeout = Duration(seconds: 20);
 
