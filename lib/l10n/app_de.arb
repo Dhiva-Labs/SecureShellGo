@@ -1735,5 +1735,5 @@
   "remoteSetupTokenEmpty": "Fügen Sie zuerst das Token ein.",
   "remoteSetupTokenInvalid": "Das sieht nicht nach einem Kopplungs-Token aus.",
   "remoteSetupSaveFailed": "Das Token konnte nicht gespeichert werden. Versuchen Sie es erneut.",
-  "remoteDesktopVirtualSizeSideways": "Füllt diesen Bildschirm im Querformat ({width}×{height})"
+  "remoteDesktopVirtualSizeSideways": "{width}×{height}, füllt diesen Bildschirm im Querformat"
 }

@@ -1735,5 +1735,5 @@
   "remoteSetupTokenEmpty": "Сначала вставьте токен.",
   "remoteSetupTokenInvalid": "Это не похоже на токен подключения.",
   "remoteSetupSaveFailed": "Не удалось сохранить токен. Повторите попытку.",
-  "remoteDesktopVirtualSizeSideways": "Во весь экран в горизонтальной ориентации ({width}×{height})"
+  "remoteDesktopVirtualSizeSideways": "{width}×{height}, во весь экран в горизонтальной ориентации"
 }
