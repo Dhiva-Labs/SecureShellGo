@@ -757,7 +757,23 @@ void main() {
       var received = 0;
       link.rest.listen((b) => received += b.length);
       await pumpUntil(() => accepted.isNotEmpty);
-      expect(await pushUntilDropped(accepted.single, 100), isFalse);
+      final conn = accepted.single;
+      var dropped = false;
+      conn.lines.listen(null, onDone: () => dropped = true);
+      final chunk = 'z' * 64 * 1024;
+      var sent = 0;
+      for (var i = 0; i < 100 && !dropped; i++) {
+        conn.send(chunk);
+        sent += chunk.length;
+        // Paced to the reader, a few chunks ahead of it at most: a peer
+        // that reads is what is under test, not how fast this runner moves
+        // bytes through a pipe. Unpaced, a slow Windows arm64 runner fell
+        // past the queue limit with the reader still reading, and was
+        // dropped.
+        await pumpUntil(() => dropped || received >= sent - 128 * 1024);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(dropped, isFalse);
       await pumpUntil(() => received >= 100 * 64 * 1024);
     });
   });
