@@ -49,6 +49,14 @@ class RemoteViewport {
   double _centreX = 0;
   double _centreY = 0;
 
+  /// While held, the scale the image is kept at as the viewer is squeezed —
+  /// see [holdScale] — and the zoom to go back to after.
+  double? _heldScale;
+  double _zoomBeforeHold = 1;
+
+  /// The remote point a held view keeps in sight.
+  (double, double)? _heldFocus;
+
   /// The scale 1:1 mode would not go past: a remote pixel taking this many
   /// physical pixels.
   static const double maxPhysicalZoom = 8;
@@ -113,7 +121,52 @@ class RemoteViewport {
     if (width == _viewWidth && height == _viewHeight) return;
     _viewWidth = width;
     _viewHeight = height;
+    final held = _heldScale;
+    if (held != null && isReady) {
+      // The base scale moves with the viewer in fit mode: the zoom on it is
+      // what keeps the image the size it was.
+      _zoom = held / _baseScale;
+    }
     _clampCentre();
+    final focus = _heldFocus;
+    if (held != null && focus != null) {
+      ensureVisible(focus.$1, focus.$2, margin: 48);
+    }
+  }
+
+  /// Whether [holdScale] is keeping the image's size.
+  bool get isHeld => _heldScale != null;
+
+  /// Keeps the image the size it is now while the viewer is squeezed, and
+  /// keeps remote point ([focusX], [focusY]) in sight when given.
+  ///
+  /// For the soft keyboard: on a phone held sideways it takes half the
+  /// screen, and fitting the whole desktop into the half left drew it too
+  /// small to read. Held, the half left shows part of the desktop at the
+  /// size it was — around the pointer, where the typing goes — and pans like
+  /// any zoomed view. [releaseScale] puts back what was there before.
+  void holdScale({double? focusX, double? focusY}) {
+    if (!isReady || _heldScale != null) return;
+    _heldScale = scale;
+    _zoomBeforeHold = _zoom;
+    _heldFocus = focusX != null && focusY != null ? (focusX, focusY) : null;
+  }
+
+  /// Lets go of [holdScale]: the zoom goes back to what it was before, so a
+  /// fitted desktop is fitted again in the viewer's full size.
+  void releaseScale() {
+    if (_heldScale == null) return;
+    _heldScale = null;
+    _heldFocus = null;
+    _zoom = _zoomBeforeHold;
+    _clampCentre();
+  }
+
+  /// A zoom or a change of mode by hand ends a hold: the person has chosen
+  /// a size, and the keyboard going away should not undo it.
+  void _dropHold() {
+    _heldScale = null;
+    _heldFocus = null;
   }
 
   /// The remote's frames are now this size: a first frame, or another
@@ -121,6 +174,7 @@ class RemoteViewport {
   /// means nothing on the new one.
   void setRemoteSize(int width, int height) {
     if (width == _remoteWidth && height == _remoteHeight) return;
+    _dropHold();
     _remoteWidth = width;
     _remoteHeight = height;
     _zoom = 1;
@@ -134,6 +188,7 @@ class RemoteViewport {
   /// middle when going to actual size, so the part you were looking at
   /// stays in view; without it the middle of the screen is used.
   void setMode(RemoteViewMode mode, {double? focusX, double? focusY}) {
+    _dropHold();
     _mode = mode;
     _zoom = 1;
     if (mode == RemoteViewMode.actual && focusX != null && focusY != null) {
@@ -151,6 +206,7 @@ class RemoteViewport {
   /// and [maxPhysicalZoom] physical pixels per remote pixel.
   void zoomAt(double factor, double fx, double fy) {
     if (!isReady || factor <= 0 || !factor.isFinite) return;
+    _dropHold();
     final (px, py) = remoteExactFromView(fx, fy);
     final target = (scale * factor).clamp(_minScale, _maxScale).toDouble();
     _zoom = target / _baseScale;

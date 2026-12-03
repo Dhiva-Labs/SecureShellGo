@@ -7,7 +7,12 @@ Releases before 1.4.5 are described on the
 
 ### Changed
 - Remote desktop on a phone held sideways: the toolbar moves to a column on the left and the extra keys to a column on the right, in the space a widescreen desktop leaves beside it, so the desktop fills the full height of the screen — about twice the size it was. The title bar goes, and on Android the status and navigation bars hide until you swipe from the edge. Turning the phone back brings the usual layout, without interrupting the session. Tablets and computers keep the bars above and below.
-- A virtual desktop started from a phone is suggested in the phone's own shape held sideways (1600×720 on most phones), so it fills the screen with no bars beside it.
+- A virtual desktop started from a phone is suggested in the shape the phone held sideways has for it, between the two columns and clear of the camera cutout (about 1300×720 on most phones), so it fills the screen with no bars around it.
+- When the phone's keyboard comes up, the desktop keeps the size it had instead of shrinking to fit the half of the screen that is left: that half shows the part of the desktop around the pointer, where the typing goes, and can be panned. Closing the keyboard brings the whole desktop back.
+
+### Fixed
+- The arrow keys on the extra-keys bar are drawn as icons, since some phones drew ◀ and ▶ as orange emoji.
+- The screen size choice for a virtual desktop no longer runs past the edge of its field on a phone; the size is shown first.
 
 ## 1.8.1 - 2026-11-17
 

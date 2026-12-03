@@ -858,19 +858,36 @@ const List<(int, int)> _presetSizes = [
   return (w, h);
 }
 
-/// A phone's own shape held sideways, 720 tall: a desktop laid out for the
-/// whole screen with no bars beside it, at a size whose text stays readable.
-/// Null where a window of [size] is not a phone's. A 20:9 phone gets
-/// 1600×720; a 16:9 one, 1280×720.
-(int, int)? sidewaysDesktopSize(Size size) {
+/// The shape of what a phone held sideways has for the desktop, 720 tall:
+/// a desktop that fills it with no bars above, below or beside, at a size
+/// whose text stays readable. Null where a window of [size] is not a
+/// phone's.
+///
+/// [besides] is the width that is not the desktop's: the toolbar and key
+/// columns of the sideways layout, and the camera cutout, which is at a side
+/// then. A 20:9 phone with a small cutout gets 1328×720.
+(int, int)? sidewaysDesktopSize(Size size, {double besides = 0}) {
   if (size.shortestSide >= 600 || size.shortestSide <= 0) return null;
-  final shape = size.longestSide / size.shortestSide;
+  final shape = (size.longestSide - besides) / size.shortestSide;
   final w = ((720 * shape / 8).round() * 8).clamp(960, 1920);
   return (w, 720);
 }
 
-(int, int)? _sidewaysSize(BuildContext context) =>
-    sidewaysDesktopSize(MediaQuery.sizeOf(context));
+/// The width the sideways layout keeps for its two columns.
+const double _sidewaysColumns = 56 + 76;
+
+(int, int)? _sidewaysSize(BuildContext context) {
+  // The screen's own insets, not the dialog's: a dialog takes them away from
+  // what is under it. The cutout is the top inset while upright, and a side
+  // inset sideways.
+  final screen = MediaQueryData.fromView(View.of(context));
+  final padding = screen.viewPadding;
+  final size = screen.size;
+  final cutout = size.height > size.width
+      ? padding.top
+      : (padding.left > padding.right ? padding.left : padding.right);
+  return sidewaysDesktopSize(size, besides: _sidewaysColumns + cutout);
+}
 
 class _VirtualDesktopDialog extends StatefulWidget {
   const _VirtualDesktopDialog({required this.session, required this.probe});
@@ -1278,6 +1295,9 @@ class _VirtualDesktopDialogState extends State<_VirtualDesktopDialog> {
                 // Rebuilt when the suggestion changes with what runs.
                 key: ValueKey(size),
                 initialValue: size,
+                // A long label is shortened inside the field, not drawn
+                // past its edge: the size comes first, so it is what shows.
+                isExpanded: true,
                 decoration: InputDecoration(labelText: l10n.remoteDesktopVirtualSize),
                 items: [
                   for (final s in sizes)
@@ -1289,6 +1309,8 @@ class _VirtualDesktopDialogState extends State<_VirtualDesktopDialog> {
                             : s == sideways
                             ? l10n.remoteDesktopVirtualSizeSideways(s.$1, s.$2)
                             : '${s.$1}×${s.$2}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                 ],
