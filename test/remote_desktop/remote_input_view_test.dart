@@ -231,4 +231,63 @@ void main() {
       expect(v.imageRect, before);
     });
   });
+
+  group('holding the scale while the soft keyboard is up', () {
+    /// A 1328 × 720 desktop between the columns of a phone held sideways:
+    /// fitted to the height, 0.572 logical pixels per remote one.
+    RemoteViewport sideways() => RemoteViewport()
+      ..resize(783, 412)
+      ..setRemoteSize(1328, 720);
+
+    test('keeps the image its size as the viewer shrinks, with the pointer '
+        'in sight', () {
+      final v = sideways();
+      final before = v.scale;
+      v.holdScale(focusX: 1200, focusY: 650);
+      v.resize(783, 200);
+      expect(v.isHeld, isTrue);
+      expect(v.scale, closeTo(before, 1e-9));
+      expect(v.canPan, isTrue);
+      final (x, y) = v.viewFromRemote(1200, 650);
+      expect(x, inInclusiveRange(0, 783));
+      expect(y, inInclusiveRange(0, 200));
+    });
+
+    test('lets go when the keyboard goes: fitted again in the full size', () {
+      final v = sideways();
+      v.holdScale(focusX: 100, focusY: 100);
+      v.resize(783, 200);
+      v.releaseScale();
+      v.resize(783, 412);
+      expect(v.isHeld, isFalse);
+      expect(v.scale, closeTo(v.fitScale, 1e-9));
+      expect(v.imageRect.height, closeTo(412, 1e-6));
+    });
+
+    test('without a pointer, the middle stays in the middle', () {
+      final v = sideways();
+      v.holdScale();
+      v.resize(783, 200);
+      final (_, y) = v.viewFromRemote(664, 360);
+      expect(y, closeTo(100, 1e-6));
+    });
+
+    test('a zoom by hand ends the hold, and is kept after the keyboard', () {
+      final v = sideways();
+      v.holdScale(focusX: 100, focusY: 100);
+      v.resize(783, 200);
+      v.zoomAt(1.5, 100, 100);
+      expect(v.isHeld, isFalse);
+      v.releaseScale();
+      v.resize(783, 412);
+      expect(v.scale, greaterThan(v.fitScale));
+    });
+
+    test('a new screen size ends the hold', () {
+      final v = sideways();
+      v.holdScale();
+      v.setRemoteSize(1920, 1080);
+      expect(v.isHeld, isFalse);
+    });
+  });
 }

@@ -1735,5 +1735,5 @@
   "remoteSetupTokenEmpty": "먼저 토큰을 붙여넣으세요.",
   "remoteSetupTokenInvalid": "페어링 토큰처럼 보이지 않습니다.",
   "remoteSetupSaveFailed": "토큰을 저장할 수 없습니다. 다시 시도하세요.",
-  "remoteDesktopVirtualSizeSideways": "가로로 이 화면을 가득 채움 ({width}×{height})"
+  "remoteDesktopVirtualSizeSideways": "{width}×{height}, 가로로 이 화면을 가득 채움"
 }
