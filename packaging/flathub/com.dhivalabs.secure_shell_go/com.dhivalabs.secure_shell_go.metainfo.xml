@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.dhivalabs.secure_shell_go</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>SecureShell Go</name>
+  <summary>SSH terminal and SFTP client with strict host-key verification</summary>
+  <description>
+    <p>
+      SecureShell Go is a fast, security-first SSH terminal and SFTP client.
+      Run a real interactive xterm-256color shell and transfer files over SFTP,
+      with trust-on-first-use host-key verification at the core.
+    </p>
+    <p>
+      A changed host key blocks the connection outright, with SHA256
+      fingerprints shown for out-of-band verification and an explicit,
+      checkbox-gated override required to proceed. Passwords, private keys and
+      passphrases are kept only in encrypted secure storage.
+    </p>
+    <p>
+      Includes a saved host manager, password and private-key authentication,
+      and an SFTP file browser for uploads, downloads and whole-folder
+      transfers, alongside the terminal in the same session.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.dhivalabs.secure_shell_go.desktop</launchable>
+  <url type="homepage">https://github.com/Dhiva-Labs/SecureShellGo</url>
+  <url type="bugtracker">https://github.com/Dhiva-Labs/SecureShellGo/issues</url>
+  <url type="vcs-browser">https://github.com/Dhiva-Labs/SecureShellGo</url>
+  <developer id="com.dhivalabs">
+    <name>Dhiva Labs</name>
+  </developer>
+  <branding>
+    <color type="primary" scheme_preference="light">#8fdcaa</color>
+    <color type="primary" scheme_preference="dark">#14532d</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A terminal and the SFTP file browser side by side</caption>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/Dhiva-Labs/SecureShellGo/v1.8.1/store/graphics/screenshots/1.5/windows/02-terminal-and-files.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Split terminal panes</caption>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/Dhiva-Labs/SecureShellGo/v1.8.1/store/graphics/screenshots/1.5/windows/01-split-panes.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The saved host manager</caption>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/Dhiva-Labs/SecureShellGo/v1.8.1/store/graphics/screenshots/1.5/windows/03-hosts.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Editing a remote file</caption>
+      <image type="source" width="1920" height="1080">https://raw.githubusercontent.com/Dhiva-Labs/SecureShellGo/v1.8.1/store/graphics/screenshots/1.5/windows/04-editor.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="1.8.1" date="2026-11-17">
+      <description>
+        <p>The built-in assistant's key is read from the keyring only while the assistant is switched on, not at every start.</p>
+      </description>
+    </release>
+    <release version="1.8.0" date="2026-11-17"/>
+    <release version="1.7.0" date="2026-11-16"/>
+    <release version="1.6.0" date="2026-11-16"/>
+    <release version="1.5.1" date="2026-11-03"/>
+    <release version="1.5.0" date="2026-10-28"/>
+    <release version="1.4.4" date="2026-08-07"/>
+  </releases>
+</component>

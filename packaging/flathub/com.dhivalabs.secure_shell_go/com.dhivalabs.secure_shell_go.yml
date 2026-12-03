@@ -1,0 +1,110 @@
+# Flathub manifest for SecureShell Go.
+#
+# Repackages the prebuilt Linux release tarballs (Flutter bundle) published on
+# GitHub, the same files the project's .rpm, Arch package and AppImage ship.
+# GTK 3 and libsecret come from the GNOME runtime.
+id: com.dhivalabs.secure_shell_go
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: secureshellgo
+finish-args:
+  # GTK draws on Wayland when there is a compositor. The X11 socket is asked
+  # for as well, not only as a fallback: "Open an app in a window" (SSH X11
+  # forwarding) draws the server's programs on the local X server, which on a
+  # Wayland desktop is Xwayland.
+  - --socket=wayland
+  - --socket=x11
+  - --share=ipc
+  # GPU acceleration for Flutter's renderer.
+  - --device=dri
+  # SSH, SFTP, Mosh (UDP) and port forwards.
+  - --share=network
+  # Saved passwords, keys and passphrases go to the desktop's Secret Service
+  # (GNOME Keyring, KWallet, KeePassXC) through libsecret.
+  - --talk-name=org.freedesktop.secrets
+  # Keys held in the user's SSH agent.
+  - --socket=ssh-auth
+  # "Import from ~/.ssh/config" reads that file and the files it includes;
+  # nothing is written there.
+  - --filesystem=~/.ssh:ro
+  # SFTP downloads go straight into the Downloads folder. Uploads and "save
+  # as" go through the file chooser portal, which needs no grant.
+  - --filesystem=xdg-download
+modules:
+  - name: secureshellgo
+    buildsystem: simple
+    sources:
+      - type: archive
+        only-arches: [x86_64]
+        url: https://github.com/Dhiva-Labs/SecureShellGo/releases/download/v1.8.1/SecureShellGo-linux-x64.tar.gz
+        sha256: df1933bdf8357399959f521a81482d5a14fb30953afb79b351b29284ee2d818c
+        dest: bundle
+      - type: archive
+        only-arches: [aarch64]
+        url: https://github.com/Dhiva-Labs/SecureShellGo/releases/download/v1.8.1/SecureShellGo-linux-arm64.tar.gz
+        sha256: c0de25968a30d6bc7ef0c25e8bef6ba6a553d80560bce87295c2a4012b900307
+        dest: bundle
+      - type: file
+        url: https://raw.githubusercontent.com/Dhiva-Labs/SecureShellGo/v1.8.1/linux/com.dhivalabs.secure_shell_go.desktop
+        sha256: 5be4fa93c02c81a5332212742bf5eba6288275d8705258c72c09ffca66b3add7
+      - type: file
+        url: https://raw.githubusercontent.com/Dhiva-Labs/SecureShellGo/v1.8.1/linux/secureshellgo-256.png
+        sha256: b8de8d3d49ae6ebcbdb980f11e8a50165185ba11087f76e1337bbec80d735dac
+      - type: file
+        url: https://raw.githubusercontent.com/Dhiva-Labs/SecureShellGo/v1.8.1/LICENSE
+        sha256: ccd6a7dff63d179d32c7223101c28baf4dcc402d29c1389d188eda3ba92ae701
+      - type: file
+        path: com.dhivalabs.secure_shell_go.metainfo.xml
+      # The app's command. It starts the AI Bridge launcher instead of the
+      # app when an AI assistant runs it: the assistant puts its pairing
+      # token in SSG_BRIDGE_TOKEN and talks over a pipe, while the app never
+      # needs the variable and is started from a terminal or with no stdin.
+      # That lets the host command Flatpak exports for the app (a single
+      # command with no arguments) be the launcher command the app shows.
+      # `flatpak run --command=secureshellgo-mcp com.dhivalabs.secure_shell_go`
+      # starts the launcher directly.
+      - type: script
+        dest-filename: secureshellgo.sh
+        commands:
+          - if [ -n "${SSG_BRIDGE_TOKEN+x}" ] && [ ! -t 0 ]; then
+          - '  exec /app/lib/secureshellgo/secureshellgo-mcp "$@"'
+          - fi
+          - exec /app/lib/secureshellgo/secure_shell_go "$@"
+    build-commands:
+      # The bundle as it is; Flutter finds lib/ and data/ next to its
+      # executable. libdartjni.so comes from the Android-only `jni` plugin,
+      # links to a JDK's libjvm.so and is never loaded on desktop, so it is
+      # left out (as in every other Linux package). The AI Bridge launcher is
+      # installed by the next module.
+      - mkdir -p /app/lib /app/bin
+      - cp -a bundle /app/lib/secureshellgo
+      - rm -f /app/lib/secureshellgo/lib/libdartjni.so /app/lib/secureshellgo/secureshellgo-mcp
+      - install -Dm755 secureshellgo.sh /app/bin/secureshellgo
+      - install -Dm644 -t /app/share/applications com.dhivalabs.secure_shell_go.desktop
+      - desktop-file-edit --set-icon=com.dhivalabs.secure_shell_go /app/share/applications/com.dhivalabs.secure_shell_go.desktop
+      - install -Dm644 secureshellgo-256.png /app/share/icons/hicolor/256x256/apps/com.dhivalabs.secure_shell_go.png
+      - install -Dm644 -t /app/share/metainfo com.dhivalabs.secure_shell_go.metainfo.xml
+      - install -Dm644 -t /app/share/licenses/com.dhivalabs.secure_shell_go LICENSE
+
+  # The AI Bridge launcher, in a module of its own so that flatpak-builder's
+  # debuginfo step, which strips every ELF file a module installs, is turned
+  # off for this file alone. `dart compile exe` appends the program to the
+  # ELF file outside any section, and stripping cuts it off.
+  - name: secureshellgo-mcp
+    buildsystem: simple
+    build-options:
+      no-debuginfo: true
+      strip: false
+    sources:
+      - type: archive
+        only-arches: [x86_64]
+        url: https://github.com/Dhiva-Labs/SecureShellGo/releases/download/v1.8.1/SecureShellGo-linux-x64.tar.gz
+        sha256: df1933bdf8357399959f521a81482d5a14fb30953afb79b351b29284ee2d818c
+      - type: archive
+        only-arches: [aarch64]
+        url: https://github.com/Dhiva-Labs/SecureShellGo/releases/download/v1.8.1/SecureShellGo-linux-arm64.tar.gz
+        sha256: c0de25968a30d6bc7ef0c25e8bef6ba6a553d80560bce87295c2a4012b900307
+    build-commands:
+      - install -Dm755 secureshellgo-mcp /app/lib/secureshellgo/secureshellgo-mcp
+      - ln -s ../lib/secureshellgo/secureshellgo-mcp /app/bin/secureshellgo-mcp
