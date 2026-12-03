@@ -1734,5 +1734,6 @@
   "remoteSetupSave": "Guardar y conectar",
   "remoteSetupTokenEmpty": "Pegue primero el token.",
   "remoteSetupTokenInvalid": "Eso no parece un token de vinculación.",
-  "remoteSetupSaveFailed": "No se pudo guardar el token. Inténtelo de nuevo."
+  "remoteSetupSaveFailed": "No se pudo guardar el token. Inténtelo de nuevo.",
+  "remoteDesktopVirtualSizeSideways": "Llena esta pantalla en horizontal ({width}×{height})"
 }

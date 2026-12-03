@@ -63,6 +63,20 @@ class RemoteDesktopScreen extends StatefulWidget {
   final String hostName;
   final RemoteScreenOpener opener;
 
+  /// Whether a window of [size] gets the sideways layout: a phone held
+  /// sideways, or any window as short as one. Height is what is short then,
+  /// and the title bar, the toolbar and the key bar stacked above and below
+  /// the desktop left it a strip; a widescreen desktop fitted to the full
+  /// height leaves width spare beside it instead, so the controls go down
+  /// the sides.
+  static bool sideways(Size size) =>
+      size.height < sidewaysMaxHeight && size.width > size.height;
+
+  /// Shorter than this and wider than tall is [sideways]. Phones held
+  /// sideways are 360 to 430 tall; a tablet's 600 or more has room for the
+  /// bars above and below.
+  static const double sidewaysMaxHeight = 520;
+
   @override
   State<RemoteDesktopScreen> createState() => _RemoteDesktopScreenState();
 }
@@ -158,6 +172,13 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
   var _clipboardSync = true;
   var _focusMode = false;
   var _immersive = false;
+
+  /// The layout the last build chose — see [RemoteDesktopScreen.sideways].
+  var _sideways = false;
+
+  /// Keeps the viewer itself, and what it is in the middle of, across a turn
+  /// of the phone that moves it from one layout to the other.
+  final _viewerKey = GlobalKey(debugLabel: 'remote viewer');
   bool? _keyBarOverride;
   var _touchMode = RemoteTouchMode.trackpad;
   var _warnedUntypable = false;
@@ -525,18 +546,37 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
   void _setFocusMode(bool on) {
     if (on == _focusMode) return;
     setState(() => _focusMode = on);
-    if (Theme.of(context).platform == TargetPlatform.android) {
-      _immersive = on;
-      unawaited(
-        _systemUi(on ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge),
-      );
+    _applySystemUi();
+  }
+
+  /// On Android, the status and navigation bars go in focus mode and in the
+  /// sideways layout, where every row of height counts, and come back with
+  /// neither. A swipe from the edge still shows them for a moment.
+  void _applySystemUi() {
+    if (!mounted || Theme.of(context).platform != TargetPlatform.android) {
+      return;
     }
+    final want = _focusMode || _sideways;
+    if (want == _immersive) return;
+    _immersive = want;
+    unawaited(
+      _systemUi(want ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge),
+    );
   }
 
   // --------------------------------------------------------------- build
 
   @override
   Widget build(BuildContext context) {
+    final sideways =
+        _phase == _Phase.connected &&
+        RemoteDesktopScreen.sideways(MediaQuery.sizeOf(context));
+    if (sideways != _sideways) {
+      _sideways = sideways;
+      // The system bars are the platform's, not this tree's: changed after
+      // the frame, not in the middle of building it.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _applySystemUi());
+    }
     return switch (_phase) {
       _Phase.opening => _buildOpening(context),
       _Phase.failed => _buildFailed(context),
@@ -658,18 +698,119 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
     final showKeyBar = _keyBarOverride ?? devices.touch;
     final notice = _notice;
 
-    final viewer = RemoteViewer(
-      key: const ValueKey('remote-viewer'),
-      compositor: link.compositor,
-      viewport: link.viewport,
-      cursor: link.cursor,
-      input: link.input,
-      repaint: link.repaint,
-      focusNode: _viewFocus,
-      touchMode: _touchMode,
-      viewOnly: session.viewOnly,
-      onEscLongPress: _focusMode ? () => _setFocusMode(false) : null,
+    final viewer = KeyedSubtree(
+      key: _viewerKey,
+      child: RemoteViewer(
+        key: const ValueKey('remote-viewer'),
+        compositor: link.compositor,
+        viewport: link.viewport,
+        cursor: link.cursor,
+        input: link.input,
+        repaint: link.repaint,
+        focusNode: _viewFocus,
+        touchMode: _touchMode,
+        viewOnly: session.viewOnly,
+        onEscLongPress: _focusMode ? () => _setFocusMode(false) : null,
+      ),
     );
+
+    Widget toolbar({Axis axis = Axis.horizontal, List<Widget> leading = const []}) =>
+        ListenableBuilder(
+          listenable: _viewFocus,
+          builder: (context, _) => RemoteToolbar(
+            axis: axis,
+            leading: leading,
+            displays: session.displays,
+            display: session.display,
+            onSelectDisplay: (d) => _selectDisplay(link, d),
+            supportsQuality: session.supportsQuality,
+            quality: session.quality,
+            onSelectQuality: (q) => _selectQuality(link, q),
+            viewOnly: session.viewOnly,
+            viewOnlyLocked: session.viewOnlyLocked,
+            onToggleViewOnly: () => _toggleViewOnly(link),
+            clipboardSync: _clipboardSync,
+            onToggleClipboardSync: () {
+              setState(() => _clipboardSync = !_clipboardSync);
+              _refocus();
+            },
+            onPasteToRemote: () => unawaited(_pasteToRemote(link)),
+            viewMode: link.viewport.mode,
+            onToggleViewMode: () => _toggleViewMode(link),
+            keyBarVisible: showKeyBar,
+            onToggleKeyBar: () {
+              setState(() => _keyBarOverride = !showKeyBar);
+              _refocus();
+            },
+            showTouchMode: devices.touch,
+            touchMode: _touchMode,
+            onToggleTouchMode: _toggleTouchMode,
+            showReleaseKeyboard: devices.keyboard,
+            keyboardCaptured: _viewFocus.hasFocus,
+            onReleaseKeyboard: _releaseKeyboard,
+          ),
+        );
+
+    Widget keyBar({Axis axis = Axis.horizontal}) => RemoteKeyBar(
+      axis: axis,
+      input: link.input,
+      keyboardOpen: _softKeyboard.isAttached && devices.softKeyboardOpen,
+      onToggleKeyboard: _toggleSoftKeyboard,
+    );
+
+    final banner = notice == null
+        ? null
+        : RemoteNoticeBanner(
+            level: notice.level,
+            text: notice.text,
+            onDismiss: () => setState(() => _notice = null),
+          );
+
+    final title = link.handle?.title ?? widget.hostName;
+
+    if (_sideways) {
+      return _buildSideways(
+        context,
+        title: title,
+        viewer: viewer,
+        banner: banner,
+        toolbar: _focusMode
+            ? null
+            : toolbar(
+                axis: Axis.vertical,
+                leading: [
+                  IconButton(
+                    constraints: _railTarget,
+                    tooltip: l10n.remoteDesktopDisconnect,
+                    icon: const Icon(Icons.power_settings_new),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  IconButton(
+                    constraints: _railTarget,
+                    tooltip: l10n.remoteDesktopFocusMode,
+                    icon: const Icon(Icons.fullscreen),
+                    onPressed: () => _setFocusMode(true),
+                  ),
+                  // The title bar's title and numbers, which have no bar to
+                  // sit in here: one press away rather than a row of height.
+                  ValueListenableBuilder<String>(
+                    valueListenable: _stats,
+                    builder: (context, stats, _) => Tooltip(
+                      message: stats.isEmpty ? title : '$title\n$stats',
+                      triggerMode: TooltipTriggerMode.tap,
+                      child: const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Icon(Icons.info_outline),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 9, indent: 12, endIndent: 12),
+                ],
+              ),
+        keyBar: showKeyBar ? keyBar(axis: Axis.vertical) : null,
+      );
+    }
 
     return Scaffold(
       appBar: _focusMode
@@ -679,10 +820,7 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    link.handle?.title ?? widget.hostName,
-                    style: const TextStyle(fontSize: 16),
-                  ),
+                  Text(title, style: const TextStyle(fontSize: 16)),
                   ValueListenableBuilder<String>(
                     valueListenable: _stats,
                     builder: (context, text, _) => Text(
@@ -715,76 +853,78 @@ class _RemoteDesktopScreenState extends State<RemoteDesktopScreen> {
           SafeArea(
             child: Column(
               children: [
-                if (!_focusMode)
-                  ListenableBuilder(
-                    listenable: _viewFocus,
-                    builder: (context, _) => RemoteToolbar(
-                      displays: session.displays,
-                      display: session.display,
-                      onSelectDisplay: (d) => _selectDisplay(link, d),
-                      supportsQuality: session.supportsQuality,
-                      quality: session.quality,
-                      onSelectQuality: (q) => _selectQuality(link, q),
-                      viewOnly: session.viewOnly,
-                      viewOnlyLocked: session.viewOnlyLocked,
-                      onToggleViewOnly: () => _toggleViewOnly(link),
-                      clipboardSync: _clipboardSync,
-                      onToggleClipboardSync: () {
-                        setState(() => _clipboardSync = !_clipboardSync);
-                        _refocus();
-                      },
-                      onPasteToRemote: () => unawaited(_pasteToRemote(link)),
-                      viewMode: link.viewport.mode,
-                      onToggleViewMode: () => _toggleViewMode(link),
-                      keyBarVisible: showKeyBar,
-                      onToggleKeyBar: () {
-                        setState(() => _keyBarOverride = !showKeyBar);
-                        _refocus();
-                      },
-                      showTouchMode: devices.touch,
-                      touchMode: _touchMode,
-                      onToggleTouchMode: _toggleTouchMode,
-                      showReleaseKeyboard: devices.keyboard,
-                      keyboardCaptured: _viewFocus.hasFocus,
-                      onReleaseKeyboard: _releaseKeyboard,
-                    ),
-                  ),
-                if (notice != null)
-                  RemoteNoticeBanner(
-                    level: notice.level,
-                    text: notice.text,
-                    onDismiss: () => setState(() => _notice = null),
-                  ),
+                if (!_focusMode) toolbar(),
+                ?banner,
                 Expanded(child: viewer),
-                if (showKeyBar)
-                  RemoteKeyBar(
-                    input: link.input,
-                    keyboardOpen:
-                        _softKeyboard.isAttached && devices.softKeyboardOpen,
-                    onToggleKeyboard: _toggleSoftKeyboard,
-                  ),
+                if (showKeyBar) keyBar(),
               ],
             ),
           ),
-          if (_focusMode)
-            Positioned(
-              top: 0,
-              right: 0,
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Opacity(
-                    opacity: 0.55,
-                    child: IconButton.filledTonal(
-                      tooltip: l10n.remoteDesktopExitFocusMode,
-                      icon: const Icon(Icons.fullscreen_exit),
-                      onPressed: () => _setFocusMode(false),
-                    ),
+          if (_focusMode) _exitFocusButton(context, Alignment.topRight),
+        ],
+      ),
+    );
+  }
+
+  static const _railTarget = BoxConstraints(minWidth: 48, minHeight: 48);
+
+  /// A phone held sideways: the toolbar down the left, the keys down the
+  /// right under the thumb, and the desktop between them at the full height
+  /// of the screen. A notice floats over the top of the desktop rather than
+  /// taking a row from it.
+  Widget _buildSideways(
+    BuildContext context, {
+    required String title,
+    required Widget viewer,
+    required Widget? banner,
+    required Widget? toolbar,
+    required Widget? keyBar,
+  }) {
+    return Scaffold(
+      body: Stack(
+        children: [
+          // Clear of the camera cutout, which is at a side now.
+          SafeArea(
+            child: Row(
+              children: [
+                ?toolbar,
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: viewer),
+                      if (banner != null)
+                        Positioned(top: 0, left: 0, right: 0, child: banner),
+                    ],
                   ),
                 ),
-              ),
+                ?keyBar,
+              ],
             ),
+          ),
+          // Top left in this layout: the keys are down the right.
+          if (_focusMode) _exitFocusButton(context, Alignment.topLeft),
         ],
+      ),
+    );
+  }
+
+  Widget _exitFocusButton(BuildContext context, Alignment corner) {
+    return Positioned(
+      top: 0,
+      left: corner == Alignment.topLeft ? 0 : null,
+      right: corner == Alignment.topRight ? 0 : null,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Opacity(
+            opacity: 0.55,
+            child: IconButton.filledTonal(
+              tooltip: context.l10n.remoteDesktopExitFocusMode,
+              icon: const Icon(Icons.fullscreen_exit),
+              onPressed: () => _setFocusMode(false),
+            ),
+          ),
+        ),
       ),
     );
   }

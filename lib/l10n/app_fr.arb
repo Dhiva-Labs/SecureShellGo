@@ -1734,5 +1734,6 @@
   "remoteSetupSave": "Enregistrer et se connecter",
   "remoteSetupTokenEmpty": "Collez d'abord le jeton.",
   "remoteSetupTokenInvalid": "Cela ne ressemble pas à un jeton d'association.",
-  "remoteSetupSaveFailed": "Le jeton n'a pas pu être enregistré. Réessayez."
+  "remoteSetupSaveFailed": "Le jeton n'a pas pu être enregistré. Réessayez.",
+  "remoteDesktopVirtualSizeSideways": "Remplit cet écran à l'horizontale ({width}×{height})"
 }

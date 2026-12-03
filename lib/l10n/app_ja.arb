@@ -1734,5 +1734,6 @@
   "remoteSetupSave": "保存して接続",
   "remoteSetupTokenEmpty": "先にトークンを貼り付けてください。",
   "remoteSetupTokenInvalid": "ペアリングトークンのようには見えません。",
-  "remoteSetupSaveFailed": "トークンを保存できませんでした。もう一度お試しください。"
+  "remoteSetupSaveFailed": "トークンを保存できませんでした。もう一度お試しください。",
+  "remoteDesktopVirtualSizeSideways": "横向きでこの画面いっぱい ({width}×{height})"
 }
