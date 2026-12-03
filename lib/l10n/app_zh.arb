@@ -1735,5 +1735,5 @@
   "remoteSetupTokenEmpty": "请先粘贴令牌。",
   "remoteSetupTokenInvalid": "这看起来不像配对令牌。",
   "remoteSetupSaveFailed": "无法保存令牌。请重试。",
-  "remoteDesktopVirtualSizeSideways": "横屏铺满此屏幕 ({width}×{height})"
+  "remoteDesktopVirtualSizeSideways": "{width}×{height}，横屏铺满此屏幕"
 }

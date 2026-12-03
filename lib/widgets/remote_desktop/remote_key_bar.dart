@@ -69,12 +69,16 @@ class RemoteKeyBar extends StatelessWidget {
                     active: armed.contains(modifier),
                     onPressed: () => input.toggleModifier(modifier),
                   ),
-                // U+FE0E asks for the plain glyph: Android draws ◀ and ▶ as
-                // orange emoji otherwise, beside a plain ▲ and ▼.
-                _tap('◀\uFE0E', CsrdEvdev.keyLeft, hold: true),
-                _tap('▼\uFE0E', CsrdEvdev.keyDown, hold: true),
-                _tap('▲\uFE0E', CsrdEvdev.keyUp, hold: true),
-                _tap('▶\uFE0E', CsrdEvdev.keyRight, hold: true),
+                // Drawn as icons, not as ◀ ▼ ▲ ▶: some Androids draw ◀ and ▶
+                // as orange emoji whatever variation selector follows them.
+                _tap('Left', CsrdEvdev.keyLeft,
+                    icon: Icons.keyboard_arrow_left, hold: true),
+                _tap('Down', CsrdEvdev.keyDown,
+                    icon: Icons.keyboard_arrow_down, hold: true),
+                _tap('Up', CsrdEvdev.keyUp,
+                    icon: Icons.keyboard_arrow_up, hold: true),
+                _tap('Right', CsrdEvdev.keyRight,
+                    icon: Icons.keyboard_arrow_right, hold: true),
                 _tap('Home', CsrdEvdev.keyHome),
                 _tap('End', CsrdEvdev.keyEnd),
                 _tap('PgUp', CsrdEvdev.keyPageUp, hold: true),
@@ -144,8 +148,14 @@ class RemoteKeyBar extends StatelessWidget {
     );
   }
 
-  Widget _tap(String label, int code, {bool hold = false}) => _KeyButton(
+  Widget _tap(
+    String label,
+    int code, {
+    IconData? icon,
+    bool hold = false,
+  }) => _KeyButton(
     label: label,
+    icon: icon,
     onPressed: () => input.tapKey(code),
     onHoldStart: hold ? () => input.holdKey(code) : null,
     onHoldEnd: hold ? () => input.releaseKey(code) : null,
@@ -197,12 +207,15 @@ class _KeyButton extends StatelessWidget {
   const _KeyButton({
     required this.label,
     required this.onPressed,
+    this.icon,
     this.active = false,
     this.onHoldStart,
     this.onHoldEnd,
   });
 
+  /// The keycap's text, or, with [icon], what a screen reader says for it.
   final String label;
+  final IconData? icon;
   final bool active;
   final VoidCallback onPressed;
 
@@ -220,7 +233,7 @@ class _KeyButton extends StatelessWidget {
         onPressed();
       },
       borderRadius: BorderRadius.circular(6),
-      child: _KeyFace(label: label, active: active, theme: theme),
+      child: _KeyFace(label: label, icon: icon, active: active, theme: theme),
     );
     if (onHoldStart != null) {
       // A long press needs the finger to stay put, so it cannot fight the
@@ -244,9 +257,11 @@ class _KeyFace extends StatelessWidget {
     required this.label,
     required this.active,
     required this.theme,
+    this.icon,
   });
 
   final String label;
+  final IconData? icon;
   final bool active;
   final ThemeData theme;
 
@@ -272,17 +287,24 @@ class _KeyFace extends StatelessWidget {
       // the bar runs down the side; along the bottom it has all it needs.
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontFamily: AppTheme.monoFontFamily,
-            fontFamilyFallback: AppTheme.monoFontFamilyFallback,
-            fontSize: 13,
-            height: 1,
-            color: active ? theme.colorScheme.primary : null,
-            fontWeight: active ? FontWeight.w600 : FontWeight.normal,
-          ),
-        ),
+        child: icon != null
+            ? Icon(
+                icon,
+                size: 22,
+                semanticLabel: label,
+                color: active ? theme.colorScheme.primary : null,
+              )
+            : Text(
+                label,
+                style: TextStyle(
+                  fontFamily: AppTheme.monoFontFamily,
+                  fontFamilyFallback: AppTheme.monoFontFamilyFallback,
+                  fontSize: 13,
+                  height: 1,
+                  color: active ? theme.colorScheme.primary : null,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.normal,
+                ),
+              ),
       ),
     );
   }

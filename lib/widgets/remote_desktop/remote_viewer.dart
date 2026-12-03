@@ -88,6 +88,10 @@ class _RemoteViewerState extends State<RemoteViewer>
 
   Timer? _escTimer;
 
+  /// The soft keyboard was up at the last build: the view holds its scale
+  /// while it is — see [RemoteViewport.holdScale].
+  var _keyboardUp = false;
+
   RemoteInputController get _input => widget.input;
   RemoteViewport get _view => widget.viewport;
 
@@ -115,6 +119,30 @@ class _RemoteViewerState extends State<RemoteViewer>
 
   void _repaint() => widget.repaint.signal();
 
+  /// Holds the view's scale while the soft keyboard is up, and lets go when
+  /// it goes — see [RemoteViewport.holdScale]. Run as the viewer is laid
+  /// out, which is when the keyboard shows: it takes the space, nothing
+  /// above this rebuilds. Before the new size is applied, so what is held
+  /// is the scale from before the keyboard took its share of the screen.
+  ///
+  /// The keyboard is read from the view itself: the Scaffold this sits in
+  /// takes its inset out of the MediaQuery it hands down, having made room
+  /// for it already.
+  void _followKeyboard(BuildContext context) {
+    final up = MediaQueryData.fromView(View.of(context)).viewInsets.bottom > 0;
+    if (up == _keyboardUp) return;
+    _keyboardUp = up;
+    if (up) {
+      final cursor = widget.cursor;
+      _view.holdScale(
+        focusX: cursor.hasPosition ? cursor.x : null,
+        focusY: cursor.hasPosition ? cursor.y : null,
+      );
+    } else {
+      _view.releaseScale();
+    }
+  }
+
   // ---------------------------------------------------------------- build
 
   @override
@@ -125,6 +153,7 @@ class _RemoteViewerState extends State<RemoteViewer>
     _view.devicePixelRatio = dpr;
     return LayoutBuilder(
       builder: (context, constraints) {
+        _followKeyboard(context);
         _view.resize(constraints.maxWidth, constraints.maxHeight);
         return Focus(
           focusNode: widget.focusNode,

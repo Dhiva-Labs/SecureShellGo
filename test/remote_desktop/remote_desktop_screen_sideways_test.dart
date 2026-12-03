@@ -191,12 +191,53 @@ void main() {
     });
   });
 
+  group('with the soft keyboard up on a phone held sideways', () {
+    RemoteViewer viewerWidget(WidgetTester tester) =>
+        tester.widget<RemoteViewer>(find.byType(RemoteViewer));
+
+    testWidgets('the desktop keeps its size in what is left, and comes back '
+        'fitted when the keyboard goes', (tester) async {
+      FakePlatform(tester);
+      await _useSize(tester, _sideways);
+      await openDesktop(tester, FakeOpener(), width: 1328, height: 720);
+      final viewport = viewerWidget(tester).viewport;
+      final before = viewport.scale;
+
+      // The keyboard takes half the screen.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 206);
+      await settleFrames(tester);
+      expect(viewerRect(tester).height, closeTo(_sideways.height - 206, 1));
+      expect(viewport.scale, closeTo(before, 1e-6));
+      expect(viewport.canPan, isTrue);
+
+      tester.view.resetViewInsets();
+      await settleFrames(tester);
+      expect(viewerRect(tester).height, _sideways.height);
+      expect(viewport.scale, closeTo(viewport.fitScale, 1e-6));
+      expect(viewport.isHeld, isFalse);
+    });
+  });
+
   group('a virtual desktop started from a phone', () {
-    test('is the phone\'s own shape held sideways, 720 tall', () {
+    test('is the shape the phone held sideways has for it, 720 tall', () {
+      // The whole screen.
       expect(sidewaysDesktopSize(_upright), (1600, 720));
-      expect(sidewaysDesktopSize(_sideways), (1600, 720));
       expect(sidewaysDesktopSize(const Size(360, 640)), (1280, 720));
-      expect(sidewaysDesktopSize(const Size(390, 844)), (1560, 720));
+      // Less the two columns and a small camera cutout, either way round.
+      expect(sidewaysDesktopSize(_upright, besides: 132 + 24), (1328, 720));
+      expect(sidewaysDesktopSize(_sideways, besides: 132 + 24), (1328, 720));
+    });
+
+    testWidgets('at the size suggested, it fills the height between the '
+        'columns', (tester) async {
+      FakePlatform(tester);
+      await _useSize(tester, _sideways);
+      final (w, h) = sidewaysDesktopSize(_sideways, besides: 132)!;
+      await openDesktop(tester, FakeOpener(), width: w, height: h);
+      final r = viewerRect(tester);
+      final scale = r.width / w < r.height / h ? r.width / w : r.height / h;
+      expect(scale * h, closeTo(_sideways.height, 1));
+      expect(scale * w, closeTo(r.width, 2));
     });
 
     test('is not suggested for a tablet or a computer', () {
