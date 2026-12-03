@@ -11,7 +11,7 @@ Releases before 1.4.5 are described on the
 - When the phone's keyboard comes up, the desktop keeps the size it had instead of shrinking to fit the half of the screen that is left: that half shows the part of the desktop around the pointer, where the typing goes, and can be panned. Closing the keyboard brings the whole desktop back.
 
 ### Fixed
-- The arrow keys on the extra-keys bar are drawn as icons, since some phones drew ◀ and ▶ as orange emoji.
+- The arrow keys on the remote desktop's and the terminal's extra-keys bars are drawn as icons, since some phones drew ◀ and ▶ as orange emoji.
 - The screen size choice for a virtual desktop no longer runs past the edge of its field on a phone; the size is shown first.
 
 ## 1.8.1 - 2026-11-17

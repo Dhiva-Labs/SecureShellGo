@@ -66,11 +66,16 @@ class TerminalKeyBar extends StatelessWidget {
       _KeyEntry('^R', TerminalKey.keyR, ctrl: true),
     ];
     const literalChars = ['|', '/', '-', '~'];
+    // The arrows are icons, not ◀ ▶ ▲ ▼: some Androids draw ◀ and ▶ as
+    // orange emoji. The label is what a screen reader says for them.
     final navigation = <_KeyEntry>[
-      _KeyEntry('◀', TerminalKey.arrowLeft),
-      _KeyEntry('▶', TerminalKey.arrowRight),
-      _KeyEntry('▲', TerminalKey.arrowUp, repeatable: true),
-      _KeyEntry('▼', TerminalKey.arrowDown, repeatable: true),
+      _KeyEntry('Left', TerminalKey.arrowLeft, icon: Icons.keyboard_arrow_left),
+      _KeyEntry('Right', TerminalKey.arrowRight,
+          icon: Icons.keyboard_arrow_right),
+      _KeyEntry('Up', TerminalKey.arrowUp,
+          icon: Icons.keyboard_arrow_up, repeatable: true),
+      _KeyEntry('Down', TerminalKey.arrowDown,
+          icon: Icons.keyboard_arrow_down, repeatable: true),
       _KeyEntry('home', TerminalKey.home),
       _KeyEntry('end', TerminalKey.end),
       _KeyEntry('pgup', TerminalKey.pageUp),
@@ -100,6 +105,8 @@ class TerminalKeyBar extends StatelessWidget {
       for (final entry in navigation)
         _KeyButton(
           label: entry.label,
+          icon: entry.icon,
+          iconOnly: entry.icon != null,
           repeatable: entry.repeatable,
           onPressed: () => onKey(entry.key, ctrl: entry.ctrl, alt: false),
         ),
@@ -124,11 +131,20 @@ class TerminalKeyBar extends StatelessWidget {
 }
 
 class _KeyEntry {
-  const _KeyEntry(this.label, this.key, {this.ctrl = false, this.repeatable = false});
+  const _KeyEntry(
+    this.label,
+    this.key, {
+    this.ctrl = false,
+    this.repeatable = false,
+    this.icon,
+  });
 
   final String label;
   final TerminalKey key;
   final bool ctrl;
+
+  /// Drawn instead of [label], which is then only what a screen reader says.
+  final IconData? icon;
 
   /// Whether holding this key down repeats it — used for ↑/↓, the two keys
   /// worth holding to walk through shell history.
@@ -140,14 +156,16 @@ class _KeyButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.iconOnly = false,
     this.active = false,
     this.repeatable = false,
   });
 
   final String label;
 
-  /// Drawn before [label], at its size.
+  /// Drawn before [label], at its size — or, with [iconOnly], instead of it.
   final IconData? icon;
+  final bool iconOnly;
   final VoidCallback onPressed;
   final bool active;
   final bool repeatable;
@@ -203,27 +221,29 @@ class _KeyButtonState extends State<_KeyButton> {
           ),
         ),
         alignment: Alignment.center,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.icon != null) ...[
-              Icon(widget.icon, size: 15),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              widget.label,
-              style: TextStyle(
-                fontFamily: AppTheme.monoFontFamily,
-                fontFamilyFallback: AppTheme.monoFontFamilyFallback,
-                fontSize: 13,
-                height: 1,
-                color: widget.active ? theme.colorScheme.primary : null,
-                fontWeight:
-                    widget.active ? FontWeight.w600 : FontWeight.normal,
+        child: widget.iconOnly
+            ? Icon(widget.icon, size: 22, semanticLabel: widget.label)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.icon != null) ...[
+                    Icon(widget.icon, size: 15),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    widget.label,
+                    style: TextStyle(
+                      fontFamily: AppTheme.monoFontFamily,
+                      fontFamilyFallback: AppTheme.monoFontFamilyFallback,
+                      fontSize: 13,
+                      height: 1,
+                      color: widget.active ? theme.colorScheme.primary : null,
+                      fontWeight:
+                          widget.active ? FontWeight.w600 : FontWeight.normal,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
 
