@@ -1734,5 +1734,6 @@
   "remoteSetupSave": "Salvar e conectar",
   "remoteSetupTokenEmpty": "Cole o token primeiro.",
   "remoteSetupTokenInvalid": "Isso não parece um token de pareamento.",
-  "remoteSetupSaveFailed": "Não foi possível salvar o token. Tente novamente."
+  "remoteSetupSaveFailed": "Não foi possível salvar o token. Tente novamente.",
+  "remoteDesktopVirtualSizeSideways": "Preenche esta tela na horizontal ({width}×{height})"
 }

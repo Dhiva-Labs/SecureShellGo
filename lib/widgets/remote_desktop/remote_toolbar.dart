@@ -41,7 +41,18 @@ class RemoteToolbar extends StatelessWidget {
     required this.showReleaseKeyboard,
     required this.keyboardCaptured,
     required this.onReleaseKeyboard,
+    this.axis = Axis.horizontal,
+    this.leading = const [],
   });
+
+  /// A row under the title bar, or a column down the side of the screen for
+  /// a phone held sideways, where height is what is short and the width
+  /// beside a widescreen desktop is going spare.
+  final Axis axis;
+
+  /// Buttons before the rest — in the column, the title bar's own, since
+  /// there is no title bar then.
+  final List<Widget> leading;
 
   final List<CsrdDisplayInfo> displays;
   final int? display;
@@ -78,14 +89,19 @@ class RemoteToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final vertical = axis == Axis.vertical;
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerHigh,
       child: SizedBox(
-        height: 52,
+        height: vertical ? null : 52,
+        width: vertical ? 56 : null,
         child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
+          scrollDirection: axis,
+          padding: vertical
+              ? const EdgeInsets.symmetric(vertical: 4)
+              : const EdgeInsets.symmetric(horizontal: 4),
           children: [
+            ...leading,
             if (displays.length > 1)
               PopupMenuButton<int>(
                 padding: const EdgeInsets.all(12),
