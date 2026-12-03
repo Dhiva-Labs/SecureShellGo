@@ -25,9 +25,15 @@ class RemoteKeyBar extends StatelessWidget {
     required this.input,
     required this.keyboardOpen,
     required this.onToggleKeyboard,
+    this.axis = Axis.horizontal,
   });
 
   final RemoteInputController input;
+
+  /// A row along the bottom, or a column down the right-hand side for a
+  /// phone held sideways — under the thumb, and beside the desktop rather
+  /// than taking height from it.
+  final Axis axis;
 
   /// Whether the soft keyboard is up, for the icon of its button.
   final bool keyboardOpen;
@@ -36,13 +42,15 @@ class RemoteKeyBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final vertical = axis == Axis.vertical;
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerHigh,
       // Tapping a key must leave the viewer where it is: its focus is what
       // sends the hardware keyboard, and a button that took it would drop it.
       child: ExcludeFocus(
         child: SizedBox(
-          height: 56,
+          height: vertical ? null : 56,
+          width: vertical ? 76 : null,
           child: ListenableBuilder(
             listenable: input,
             builder: (context, _) {
@@ -84,22 +92,32 @@ class RemoteKeyBar extends StatelessWidget {
                   ),
                 ),
               ];
-              return Row(
+              return Flex(
+                direction: axis,
                 children: [
                   Expanded(
                     child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
+                      scrollDirection: axis,
+                      padding: vertical
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 8,
+                            )
+                          : const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
                       itemCount: keys.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 6),
+                      separatorBuilder: (_, _) => vertical
+                          ? const SizedBox(height: 6)
+                          : const SizedBox(width: 6),
                       itemBuilder: (_, i) => keys[i],
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.only(right: 4),
+                    padding: vertical
+                        ? const EdgeInsets.only(bottom: 4)
+                        : const EdgeInsets.only(right: 4),
                     child: IconButton(
                       constraints: const BoxConstraints(
                         minWidth: 48,
@@ -250,15 +268,20 @@ class _KeyFace extends StatelessWidget {
         ),
       ),
       alignment: Alignment.center,
-      child: Text(
-        label,
-        style: TextStyle(
-          fontFamily: AppTheme.monoFontFamily,
-          fontFamilyFallback: AppTheme.monoFontFamilyFallback,
-          fontSize: 13,
-          height: 1,
-          color: active ? theme.colorScheme.primary : null,
-          fontWeight: active ? FontWeight.w600 : FontWeight.normal,
+      // Shrinks a long cap such as Ctrl+Alt+Del to the column's width when
+      // the bar runs down the side; along the bottom it has all it needs.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: AppTheme.monoFontFamily,
+            fontFamilyFallback: AppTheme.monoFontFamilyFallback,
+            fontSize: 13,
+            height: 1,
+            color: active ? theme.colorScheme.primary : null,
+            fontWeight: active ? FontWeight.w600 : FontWeight.normal,
+          ),
         ),
       ),
     );

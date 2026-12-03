@@ -858,6 +858,20 @@ const List<(int, int)> _presetSizes = [
   return (w, h);
 }
 
+/// A phone's own shape held sideways, 720 tall: a desktop laid out for the
+/// whole screen with no bars beside it, at a size whose text stays readable.
+/// Null where a window of [size] is not a phone's. A 20:9 phone gets
+/// 1600×720; a 16:9 one, 1280×720.
+(int, int)? sidewaysDesktopSize(Size size) {
+  if (size.shortestSide >= 600 || size.shortestSide <= 0) return null;
+  final shape = size.longestSide / size.shortestSide;
+  final w = ((720 * shape / 8).round() * 8).clamp(960, 1920);
+  return (w, 720);
+}
+
+(int, int)? _sidewaysSize(BuildContext context) =>
+    sidewaysDesktopSize(MediaQuery.sizeOf(context));
+
 class _VirtualDesktopDialog extends StatefulWidget {
   const _VirtualDesktopDialog({required this.session, required this.probe});
 
@@ -953,10 +967,13 @@ class _VirtualDesktopDialogState extends State<_VirtualDesktopDialog> {
   /// The size suggested before the person picks one. A phone's own
   /// resolution would make a desktop's text tiny, and one program opens at
   /// its own size, around 1000 by 700, in the corner of a screen however big:
-  /// 1280×720 suits both. A full desktop on a computer gets the window's size.
+  /// 720 lines suit both, in the phone's own shape held sideways so the
+  /// desktop fills it — see [_sidewaysSize]. A full desktop on a computer
+  /// gets the window's size.
   (int, int) _preferredSize(BuildContext context, (int, int) fit) {
-    final phone = MediaQuery.sizeOf(context).shortestSide < 600;
-    return phone || _session == null ? (1280, 720) : fit;
+    final sideways = _sidewaysSize(context);
+    if (sideways != null) return sideways;
+    return _session == null ? (1280, 720) : fit;
   }
 
   /// The app typed or picked, when it is one that needs extra options to
@@ -1106,10 +1123,12 @@ class _VirtualDesktopDialogState extends State<_VirtualDesktopDialog> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final fit = _fitSize(context);
+    final sideways = _sidewaysSize(context);
     final sizes = [
       fit,
+      if (sideways != null && sideways != fit) sideways,
       for (final s in _presetSizes)
-        if (s != fit) s,
+        if (s != fit && s != sideways) s,
     ];
     final size = _size ?? _preferredSize(context, fit);
 
@@ -1267,6 +1286,8 @@ class _VirtualDesktopDialogState extends State<_VirtualDesktopDialog> {
                       child: Text(
                         s == fit
                             ? l10n.remoteDesktopVirtualSizeFit(s.$1, s.$2)
+                            : s == sideways
+                            ? l10n.remoteDesktopVirtualSizeSideways(s.$1, s.$2)
                             : '${s.$1}×${s.$2}',
                       ),
                     ),

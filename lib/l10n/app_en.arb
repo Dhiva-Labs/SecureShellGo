@@ -9536,5 +9536,17 @@
   "remoteSetupSaveFailed": "The token could not be saved. Try again.",
   "@remoteSetupSaveFailed": {
     "description": "Remote approvals first use: the token could not be saved."
+  },
+  "remoteDesktopVirtualSizeSideways": "Fills this screen held sideways ({width}×{height})",
+  "@remoteDesktopVirtualSizeSideways": {
+    "description": "Virtual desktop setup, on a phone: a screen size in the phone's own shape held sideways, so the desktop fills it. {width}×{height} in pixels.",
+    "placeholders": {
+      "width": {
+        "type": "int"
+      },
+      "height": {
+        "type": "int"
+      }
+    }
   }
 }

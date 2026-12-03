@@ -3,6 +3,12 @@
 Releases before 1.4.5 are described on the
 [Releases](https://github.com/Dhiva-Labs/SecureShellGo/releases) page.
 
+## Unreleased
+
+### Changed
+- Remote desktop on a phone held sideways: the toolbar moves to a column on the left and the extra keys to a column on the right, in the space a widescreen desktop leaves beside it, so the desktop fills the full height of the screen — about twice the size it was. The title bar goes, and on Android the status and navigation bars hide until you swipe from the edge. Turning the phone back brings the usual layout, without interrupting the session. Tablets and computers keep the bars above and below.
+- A virtual desktop started from a phone is suggested in the phone's own shape held sideways (1600×720 on most phones), so it fills the screen with no bars beside it.
+
 ## 1.8.1 - 2026-11-17
 
 ### Fixed
