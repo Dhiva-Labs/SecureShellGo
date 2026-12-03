@@ -1,3 +1,13 @@
+secureshellgo (1.8.2~noble1) noble; urgency=medium
+
+  * Remote desktop on a phone held sideways puts its controls in columns
+    beside the desktop, which fills the full height of the screen; the
+    phone's keyboard no longer shrinks the desktop.
+  * Virtual desktops started from a phone fill its screen held sideways.
+  * The arrow keys on the extra-keys bars are icons, not emoji.
+
+ -- Dhiva Labs <dhivakar1010@gmail.com>  Fri, 04 Dec 2026 12:00:00 +0530
+
 secureshellgo (1.8.1~noble1) noble; urgency=medium
 
   * The built-in assistant's key is read from the keyring only while the
