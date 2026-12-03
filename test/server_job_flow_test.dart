@@ -361,8 +361,18 @@ void main() {
       // tearDown from deleting the folder under its rename, which on a busy
       // machine failed this test after it had passed.
       final file = File('${dir.path}/jobs.json');
-      await until(() => !file.readAsStringSync().contains(record.jobId));
-      expect(file.readAsStringSync(), isNot(contains(record.jobId)));
+      bool forgotten() {
+        try {
+          return !file.readAsStringSync().contains(record.jobId);
+        } on FileSystemException {
+          // On Windows the file cannot be opened at the moment the store
+          // swaps the new copy in: not yet, rather than a failure.
+          return false;
+        }
+      }
+
+      await until(forgotten);
+      expect(forgotten(), isTrue);
     });
 
     test('a job still running when its session closes is kept', () async {
