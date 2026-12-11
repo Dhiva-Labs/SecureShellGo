@@ -35,10 +35,13 @@ does exactly that:
 2. `tool\build_launcher.ps1` compiles the launcher into the Release folder
    as `secureshellgo-mcp.exe`.
 3. `msix:build --build-windows false` generates `AppxManifest.xml`.
-4. The script adds a second, hidden `<Application Id="SecureShellGoMcp"
-   Executable="secureshellgo-mcp.exe">` (`AppListEntry="none"`, so no Start
-   menu entry) carrying the `windows.appExecutionAlias` extension with alias
-   `secureshellgo-mcp.exe`, checks the XML still parses, and writes it back.
+4. The script adds the `windows.appExecutionAlias` extension, alias
+   `secureshellgo-mcp.exe` with `Executable="secureshellgo-mcp.exe"`, to the
+   app's one `<Application>` (as Windows Terminal declares `wt.exe`), checks
+   the XML still parses and still has one application, and writes it back.
+   An earlier version put the alias on a second, hidden application
+   (`AppListEntry="none"`); the Store rejects that as a "headless app" this
+   account may not publish, which kept 1.6 to 1.8.2 out of the Store.
 5. `msix:pack` makes the package, at `<dir>\<name>.msix` when
    `-OutputPath` and `-OutputName` are given (msix's `--output-path` and
    `--output-name`; otherwise msix's defaults, the Release folder and the
@@ -51,8 +54,8 @@ The Store workflow, `.github/workflows/store-msix.yml`, runs this script for
 x64 and arm64 (`-OutputPath build\msix -OutputName
 SecureShellGo-<version>-<arch>`, the name `msix:create` used to get), then
 checks the package identity as before, checks that the package holds
-`secureshellgo-mcp.exe` and that the manifest declares its `Application` and
-alias, and runs a copy of the launcher taken out of the package with one
+`secureshellgo-mcp.exe` and that the manifest has one `Application`, no
+hidden one, and the alias on it, and runs a copy of the launcher taken out of the package with one
 `initialize` request (it must answer with a JSON-RPC error and exit 1, as in
 the desktop builds). It no longer runs `msix:create`, which would leave the
 alias out.

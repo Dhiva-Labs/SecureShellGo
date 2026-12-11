@@ -53,27 +53,34 @@ Invoke-Step 'msix:build' { dart run msix:build --build-windows false --architect
 $manifestPath = Join-Path $release 'AppxManifest.xml'
 $manifest = [IO.File]::ReadAllText($manifestPath)
 if ($manifest.Contains($aliasExe)) { throw "$manifestPath already mentions $aliasExe" }
-if (-not $manifest.Contains('</Applications>')) { throw "no </Applications> in $manifestPath" }
 
-# A second, hidden application whose only job is the alias: AppListEntry
-# none keeps it out of the Start menu, and the alias runs the console
+# The alias goes on the app itself, with its own Executable: the console
 # launcher inside the package, so it sees the same redirected AppData as the
-# app. The logo files are the ones msix:build already wrote.
-$launcherApp = @"
-      <Application Id="SecureShellGoMcp" Executable="$aliasExe" EntryPoint="Windows.FullTrustApplication">
-        <uap:VisualElements BackgroundColor="transparent" DisplayName="SecureShell Go AI Bridge" Square150x150Logo="Images\Square150x150Logo.png" Square44x44Logo="Images\Square44x44Logo.png" Description="Connects an AI assistant to SecureShell Go" AppListEntry="none" />
-        <Extensions>
+# app. Windows Terminal declares wt.exe the same way. A second application
+# carrying it, hidden with AppListEntry="none", is a "headless app", which
+# the Store refuses to take from this account.
+$aliasExtension = @"
           <uap3:Extension Category="windows.appExecutionAlias" Executable="$aliasExe" EntryPoint="Windows.FullTrustApplication">
             <uap3:AppExecutionAlias>
               <desktop:ExecutionAlias Alias="$aliasExe" />
             </uap3:AppExecutionAlias>
           </uap3:Extension>
-        </Extensions>
-      </Application>
-    </Applications>
+
 "@
-$manifest = $manifest.Replace('</Applications>', $launcherApp)
-$null = [xml]$manifest   # well-formedness check before it is packed
+$appEnd = $manifest.IndexOf('</Application>')
+if ($appEnd -lt 0) { throw "no </Application> in $manifestPath" }
+$appStart = $manifest.LastIndexOf('<Application ', $appEnd)
+$extensionsEnd = $manifest.LastIndexOf('</Extensions>', $appEnd)
+if ($extensionsEnd -gt $appStart) {
+  # The app already has extensions of its own: the alias joins them.
+  $manifest = $manifest.Insert($extensionsEnd, $aliasExtension)
+} else {
+  $manifest = $manifest.Insert($appEnd, "        <Extensions>`n$aliasExtension        </Extensions>`n      ")
+}
+
+[xml]$parsed = $manifest   # well-formedness check before it is packed
+$apps = @($parsed.Package.Applications.Application)
+if ($apps.Count -ne 1) { throw "expected one Application in $manifestPath, found $($apps.Count)" }
 [IO.File]::WriteAllText($manifestPath, $manifest, (New-Object Text.UTF8Encoding($false)))
 
 $packArgs = @('--architecture', $Arch)

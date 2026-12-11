@@ -89,8 +89,9 @@ jobs:
           if ($id.Publisher -ne 'CN=0F69015A-AA5B-431D-970A-165099309E53') { throw "wrong publisher $($id.Publisher)" }
           if ($id.ProcessorArchitecture -ne '${{ matrix.arch }}') { throw "wrong architecture $($id.ProcessorArchitecture)" }
 
-      # The package holds the launcher and declares its alias on a second,
-      # hidden application, as tool\build_msix.ps1 writes it. The launcher
+      # The package holds the launcher and declares its alias on the app's
+      # one application, as tool\build_msix.ps1 writes it: the Store refuses
+      # a second, hidden ("headless") one. The launcher
       # is then run from a copy taken out of the package: with no app to
       # reach it must answer a JSON-RPC error and exit 1, as in
       # desktop-builds.yml. (Outside the package it has no package identity;
@@ -110,10 +111,13 @@ jobs:
             if (-not $exe) { throw 'secureshellgo-mcp.exe is not in the package' }
             [IO.Compression.ZipFileExtensions]::ExtractToFile($exe, $launcher, $true)
           } finally { $zip.Dispose() }
-          $app = $manifest.Package.Applications.Application | Where-Object Executable -eq 'secureshellgo-mcp.exe'
-          if (-not $app) { throw 'no Application for secureshellgo-mcp.exe in AppxManifest.xml' }
-          $alias = $app.Extensions.Extension.AppExecutionAlias.ExecutionAlias.Alias
-          "launcher application $($app.Id), alias $alias"
+          $apps = @($manifest.Package.Applications.Application)
+          if ($apps.Count -ne 1) { throw "expected one Application in AppxManifest.xml, found $($apps.Count)" }
+          if ($manifest.OuterXml -match 'AppListEntry="none"') { throw 'the package declares a headless application, which the Store refuses' }
+          $ext = @($apps[0].Extensions.Extension) | Where-Object { $_.Category -eq 'windows.appExecutionAlias' -and $_.Executable -eq 'secureshellgo-mcp.exe' }
+          if (-not $ext) { throw 'no alias for secureshellgo-mcp.exe on the application in AppxManifest.xml' }
+          $alias = $ext.AppExecutionAlias.ExecutionAlias.Alias
+          "application $($apps[0].Id), alias $alias"
           if ($alias -ne 'secureshellgo-mcp.exe') { throw "wrong or missing alias '$alias'" }
           $bridgeDir = Join-Path $env:RUNNER_TEMP 'launcher-bridge'
           New-Item -ItemType Directory -Force -Path $bridgeDir | Out-Null
