@@ -3,6 +3,24 @@
 Releases before 1.4.5 are described on the
 [Releases](https://github.com/Dhiva-Labs/SecureShellGo/releases) page.
 
+## 1.9.0 - 2026-12-12
+
+Upload from any menu, connect a whole group at once, and a terminal that can have the window to itself.
+
+### Added
+- Connect all, in a group's menu, opens a session to every server in the group, one after another. Servers already open are left as they are. A strip says which server is being reached and offers Cancel, and one list at the end says which servers did not connect and why. A host key you decline counts as skipped, not as a failure.
+- Upload files, in a server's menu on the host list and in the session menu: pick the files, browse to the folder on the server, and tap Upload. A server that is already open takes the files in the session it has.
+- Push files, in a group's menu, sends the same files to every server in the group.
+- The file browser beside the terminal has a button to put it away, and the choice is remembered across sessions and restarts. The line between the terminal and the files can be dragged, and a double-click puts it back.
+- The mouse wheel over the session tabs moves to the next or the previous session, as over a browser's tabs, and stops at either end. With many sessions the tab row can be dragged or scrolled sideways (or with Shift and the wheel), and it keeps the session in front in view.
+
+### Fixed
+- Push files to selected servers showed only Back after Next: its Push button could not be laid out. The assistant chat's Send button had the same fault.
+- Servers that sign in with the system's SSH agent were refused with "No saved credentials" from the host list, Connect all, a share, a reconnect, a tunnel, a jump host and a push to several servers.
+- A file shared to a server that is already open goes straight to its file browser, with the Upload button showing, instead of to its terminal.
+- On a desktop, Upload files or Switch to it on the host list, or a share to an open server, shows that server's session in the pane rather than the one that was there before. Sessions opened in the background, by Connect all or by an assistant, wait in the tab row instead of taking the pane you are typing in.
+- Hiding the file browser puts every tab back on its terminal, except one with an upload still waiting.
+
 ## 1.8.2 - 2026-12-04
 
 Remote desktop that makes full use of a phone held sideways, and keeps its size when the keyboard comes up.
