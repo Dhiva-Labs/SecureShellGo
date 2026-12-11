@@ -32,6 +32,8 @@ class _Harness extends StatefulWidget {
     this.onRename,
     this.onDelete,
     this.onRunCommand,
+    this.onConnectAll,
+    this.onPushFiles,
     this.selectionMode = false,
     this.initialSelected = const <String>{},
     this.onSelectionChanged,
@@ -49,6 +51,8 @@ class _Harness extends StatefulWidget {
   final ValueChanged<String>? onRename;
   final ValueChanged<String>? onDelete;
   final ValueChanged<List<String>>? onRunCommand;
+  final ValueChanged<List<String>>? onConnectAll;
+  final ValueChanged<List<String>>? onPushFiles;
 
   /// Whether the harness starts in selection mode — the tests below never
   /// need a toggle-in-from-normal-mode affordance, since that lives on
@@ -115,6 +119,14 @@ class _HarnessState extends State<_Harness> {
               onRunCommandInGroup: widget.onRunCommand == null
                   ? null
                   : (section) => widget.onRunCommand!(
+                      [for (final h in section.hosts) h.id]),
+              onConnectAllInGroup: widget.onConnectAll == null
+                  ? null
+                  : (section) => widget.onConnectAll!(
+                      [for (final h in section.hosts) h.id]),
+              onPushFilesToGroup: widget.onPushFiles == null
+                  ? null
+                  : (section) => widget.onPushFiles!(
                       [for (final h in section.hosts) h.id]),
               onSelectAllInGroup: (section) => setState(() {
                 final allSelected =
@@ -488,6 +500,74 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(ran, ['a', 'b']);
+    });
+
+    testWidgets(
+        'connects all and pushes files from a named group\'s menu, Connect '
+        'all first', (tester) async {
+      List<String>? connected;
+      List<String>? pushed;
+      await tester.pumpWidget(
+        _Harness(
+          hosts: [
+            host('a', label: 'Alpha box', group: 'Work'),
+            host('b', label: 'Beta box', group: 'Work'),
+            host('c', label: 'Loose box'),
+          ],
+          style: UiStyle.aurora,
+          width: 400,
+          onRunCommand: (_) {},
+          onConnectAll: (ids) => connected = ids,
+          onPushFiles: (ids) => pushed = ids,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Still only the named group has a menu.
+      expect(find.byTooltip('Group actions'), findsOneWidget);
+      await tester.tap(find.byTooltip('Group actions'));
+      await tester.pumpAndSettle();
+      final items = [
+        'Connect all',
+        'Run command on group…',
+        'Push files…',
+        'Rename group',
+        'Delete group',
+      ];
+      final tops = [
+        for (final item in items) tester.getRect(find.text(item)).top,
+      ];
+      expect([...tops]..sort(), tops, reason: 'menu order is $items');
+
+      await tester.tap(find.text('Connect all'));
+      await tester.pumpAndSettle();
+      expect(connected, ['a', 'b']);
+      expect(pushed, isNull);
+
+      await tester.tap(find.byTooltip('Group actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Push files…'));
+      await tester.pumpAndSettle();
+      expect(pushed, ['a', 'b']);
+    });
+
+    testWidgets('leaves Connect all and Push files out when not wired', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _Harness(
+          hosts: [host('a', label: 'Alpha box', group: 'Work')],
+          style: UiStyle.aws,
+          width: desktopWidth,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Group actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rename group'), findsOneWidget);
+      expect(find.text('Connect all'), findsNothing);
+      expect(find.text('Push files…'), findsNothing);
     });
 
     testWidgets('deletes a named group, on the azure variant', (

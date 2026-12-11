@@ -358,11 +358,14 @@ class TerminalWorkspace {
   /// * a session that has been closed stops being drawn — its pane empties
   ///   rather than vanishing, because the *layout* is the user's and closing
   ///   a tab is not a request to rearrange it;
-  /// * a session that has just been opened appears in the focused pane, which
-  ///   is what "open a new session" is asking for when there is a pane in
-  ///   front of you. [activeId] breaks the tie when several arrive at once
-  ///   (the first sync after the screen is pushed, with sessions already
-  ///   open).
+  /// * a session that has just been opened as the active one, [activeId],
+  ///   appears in the focused pane, which is what "open a new session" is
+  ///   asking for when there is a pane in front of you. One opened in the
+  ///   background (Connect all after its first host, an assistant's
+  ///   terminal) waits in the tab strip instead: putting it in the focused
+  ///   pane would take the keyboard from whatever the user is typing in.
+  ///   Only an empty focused pane takes one, as there is nothing in it to
+  ///   lose, and then the newest.
   void syncSessions(List<String> openSessionIds, {String? activeId}) {
     final open = openSessionIds.toSet();
     var changed = false;
@@ -381,11 +384,17 @@ class TerminalWorkspace {
       ..clear()
       ..addAll(openSessionIds);
 
-    if (arrived.isNotEmpty) {
-      var target = arrived.last;
-      if (activeId != null && arrived.contains(activeId)) target = activeId;
-      if (_bind(focusedPane, target)) changed = true;
+    // After the closed sessions above, so a focused pane emptied by this same
+    // sync counts as empty.
+    final String? target;
+    if (activeId != null && arrived.contains(activeId)) {
+      target = activeId;
+    } else if (arrived.isNotEmpty && focusedPane.isEmpty) {
+      target = arrived.last;
+    } else {
+      target = null;
     }
+    if (target != null && _bind(focusedPane, target)) changed = true;
 
     if (changed) _notify();
   }

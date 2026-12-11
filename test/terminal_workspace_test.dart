@@ -460,6 +460,51 @@ void main() {
       expect(workspace.visibleSessionIds, ['s1', 's2']);
     });
 
+    test('one opened in the background leaves the focused pane alone', () {
+      final workspace = TerminalWorkspace();
+      addTearDown(workspace.dispose);
+      workspace.syncSessions(['s1'], activeId: 's1');
+      final focusedBefore = workspace.focusedPaneId;
+
+      // Connect all's later hosts, or an assistant's terminal: open, but
+      // not the one in front.
+      workspace.syncSessions(['s1', 's2', 's3'], activeId: 's1');
+
+      expect(workspace.focusedPaneId, focusedBefore);
+      expect(workspace.focusedSessionId, 's1');
+      expect(workspace.visibleSessionIds, ['s1']);
+      // Waiting in the strip, and the next split still picks it up.
+      expect(workspace.splitFocused(WorkspaceAxis.row)!.sessionId, 's2');
+    });
+
+    test('one opened in the background fills a focused pane left empty', () {
+      final workspace = TerminalWorkspace();
+      addTearDown(workspace.dispose);
+      workspace.syncSessions(['s1'], activeId: 's1');
+      final second = workspace.splitFocused(WorkspaceAxis.row)!;
+      expect(second.sessionId, isNull);
+      expect(workspace.focusedPaneId, second.id);
+
+      workspace.syncSessions(['s1', 's2'], activeId: 's1');
+
+      expect(second.sessionId, 's2');
+      expect(workspace.visibleSessionIds, ['s1', 's2']);
+    });
+
+    test('a focused pane emptied by the same sync counts as empty', () {
+      final workspace = TerminalWorkspace();
+      addTearDown(workspace.dispose);
+      workspace.syncSessions(['s1', 's2'], activeId: 's1');
+      final second = workspace.splitFocused(WorkspaceAxis.row)!;
+      expect(second.sessionId, 's2');
+
+      // s2 closes as s3 opens in the background.
+      workspace.syncSessions(['s1', 's3'], activeId: 's1');
+
+      expect(second.sessionId, 's3');
+      expect(workspace.visibleSessionIds, ['s1', 's3']);
+    });
+
     test('a closed session empties its pane rather than removing it', () {
       final workspace = TerminalWorkspace();
       addTearDown(workspace.dispose);

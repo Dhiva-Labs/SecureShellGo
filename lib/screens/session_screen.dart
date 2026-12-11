@@ -1,9 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import '../l10n/l10n.dart';
+import '../models/app_settings.dart';
 import '../services/broadcast_input.dart';
+import '../services/device_storage.dart';
 import '../services/display_hinge.dart';
 import '../services/fleet_push_run_registry.dart';
 import '../services/bridge/bridge_terminals.dart';
@@ -158,6 +162,7 @@ enum _MonitorAction { stats, services, tail }
 /// every other action but the files toggle, so the host's name keeps room to
 /// be read.
 enum _SessionMenu {
+  upload,
   find,
   recordLog,
   stopLog,
@@ -204,6 +209,18 @@ class _SessionsScreenState extends State<SessionsScreen> {
   /// and re-open its SFTP channel.
   final Map<String, GlobalKey> _pageKeys = {};
 
+  /// Whether this screen has put the manager's active session on screen in
+  /// the workspace yet — see [_showActiveSession]. Once as it comes up, and
+  /// once more each time it comes out from under another route with a
+  /// different session picked meanwhile ([_noticeCovering]). Never on an
+  /// ordinary change: a pane the user has emptied stays empty.
+  var _showedActive = false;
+
+  /// Whether another route is over this one, and which session was in front
+  /// as it came over. See [_noticeCovering].
+  var _covered = false;
+  String? _activeWhenCovered;
+
   /// Backs the lightning-bolt icon in the app bar. See the field doc on
   /// `SessionsScreen.snippetStore`.
   late final SnippetStore _snippetStore = widget.snippetStore ?? SnippetStore();
@@ -214,8 +231,14 @@ class _SessionsScreenState extends State<SessionsScreen> {
   late final TransferHub _hub = TransferHub.forSessionManager(widget.sessions);
 
   /// The terminal has the whole width, where it would otherwise share it with
-  /// the file browser. Route-scoped: the next visit starts side by side.
-  bool _terminalFullWidth = false;
+  /// the file browser. Kept in Settings, so files put away stay away for the
+  /// next session and the next run.
+  late bool _terminalFullWidth =
+      widget.settingsStore.current.terminalFullWidth;
+
+  /// The terminal's share of the page beside the files. Held here rather than
+  /// by each page so that every tab's split agrees; kept in Settings too.
+  late double _splitRatio = widget.settingsStore.current.terminalSplitRatio;
 
   /// Where the keyboard goes when it leaves a terminal for something that
   /// takes no typing — the files, or a tab that shows them.
@@ -259,11 +282,46 @@ class _SessionsScreenState extends State<SessionsScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _noticeCovering();
     // The first sync has to happen after the platform is readable and before
     // the first build, which is exactly this hook. Doing it in `build` would
     // mean mutating a controller — and notifying its listeners — from inside a
     // build, which is the "setState() called during build" crash.
     _syncWorkspace();
+  }
+
+  /// Lets the next sync line the panes up again when this screen comes back
+  /// out from under another route with a different session in front.
+  ///
+  /// The screen stays mounted under a share sheet. A share to a host that is
+  /// already open selects that session, shows its files and pops, all in one
+  /// go, so the screen never comes up again to line things up. The select
+  /// reaches this screen's listener only after the pop, with the screen in
+  /// front again, so this compares the session in front before and after
+  /// rather than watching for the select itself.
+  ///
+  /// Menus and dialogs are routes too, so coming back alone is not enough:
+  /// a pane the user emptied stays empty. Nor when the session in front was
+  /// closed meanwhile, say behind a confirm dialog: the manager hands the
+  /// front to a neighbour then, and a close with no dialog leaves the pane
+  /// empty too.
+  void _noticeCovering() {
+    final inFront = ModalRoute.isCurrentOf(context) ?? true;
+    final active = widget.sessions.activeId;
+    if (!inFront) {
+      if (!_covered) {
+        _covered = true;
+        _activeWhenCovered = active;
+      }
+      return;
+    }
+    if (!_covered) return;
+    final before = _activeWhenCovered;
+    _covered = false;
+    _activeWhenCovered = null;
+    if (active != before && widget.sessions.byId(before) != null) {
+      _showedActive = false;
+    }
   }
 
   @override
@@ -309,7 +367,35 @@ class _SessionsScreenState extends State<SessionsScreen> {
     final ids = manager.sessions.map((s) => s.id).toList(growable: false);
     _pageKeys.removeWhere((id, _) => !ids.contains(id));
     _workspace.syncSessions(ids, activeId: manager.activeId);
+    if (!_showedActive) {
+      _showedActive = true;
+      _showActiveSession(manager.activeId);
+    }
     _attachInputTaps(manager);
+  }
+
+  /// Puts [activeId] where the keyboard is, as the screen comes up or comes
+  /// back from under a route that picked another session.
+  ///
+  /// The workspace outlives this screen, so it comes back showing whatever it
+  /// was left showing, while the host list may have picked another session
+  /// since: to upload to, to switch to, or to take a share. Without this the
+  /// title and tab would name that one over a pane painting the last.
+  ///
+  /// Synchronous, straight after the sync, on purpose: the workspace's change
+  /// stream is delivered later, and [_handleWorkspaceChange] then selects the
+  /// focused pane's session. Lined up first, that is this one again rather
+  /// than the stale pane's.
+  void _showActiveSession(String? activeId) {
+    if (activeId == null) return;
+    final pane = _workspace.paneForSession(activeId);
+    if (pane == null) {
+      _workspace.showSession(activeId);
+    } else {
+      // Already in a pane of a split: move to it rather than trade places,
+      // which would rearrange a layout the user built.
+      _workspace.focusPane(pane.id);
+    }
   }
 
   /// Points every open session's keystroke tap at the broadcaster.
@@ -397,14 +483,39 @@ class _SessionsScreenState extends State<SessionsScreen> {
   }
 
   /// The terminal takes the whole width, or gives the files their side back.
-  /// Going full width shows the terminal, whichever pane was last toggled
-  /// to on a narrower screen — that is what the button says it does.
-  void _toggleTerminalFullWidth() {
-    final active = widget.sessions.active;
-    setState(() => _terminalFullWidth = !_terminalFullWidth);
-    if (_terminalFullWidth && active != null) {
-      widget.sessions.showView(active.id, SessionView.terminal);
+  /// Going full width shows every tab's terminal, whichever pane each was
+  /// last sent to — that is what the button says it does. Beside the
+  /// terminal an upload sends a tab to its files without anyone seeing it
+  /// happen, and nothing else would send it back, so a tab not on screen now
+  /// would turn up later as files alone.
+  ///
+  /// Except a tab with an upload waiting: its files are where the upload's
+  /// button is, and the page would only send it back to them.
+  void _toggleTerminalFullWidth() =>
+      _setTerminalFullWidth(!_terminalFullWidth);
+
+  void _setTerminalFullWidth(bool fullWidth) {
+    setState(() => _terminalFullWidth = fullWidth);
+    if (fullWidth) {
+      for (final entry in widget.sessions.sessions) {
+        if (entry.controller.pendingUpload != null) continue;
+        widget.sessions.showView(entry.id, SessionView.terminal);
+      }
     }
+    _saveLayout((s) => s.copyWith(terminalFullWidth: fullWidth));
+  }
+
+  void _setSplitRatio(double ratio) {
+    setState(() => _splitRatio = ratio);
+    _saveLayout((s) => s.copyWith(terminalSplitRatio: ratio));
+  }
+
+  /// The screen already shows the change, so a save that fails (a full disk)
+  /// costs only its being remembered, and is not worth an unhandled error.
+  void _saveLayout(AppSettings Function(AppSettings current) change) {
+    unawaited(
+      widget.settingsStore.update(change).catchError((Object _) {}),
+    );
   }
 
   void _toggleFiles() {
@@ -454,6 +565,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
     SessionController session,
   ) async {
     switch (choice) {
+      case _SessionMenu.upload:
+        await _pickUpload(session);
       case _SessionMenu.find:
         // On a phone the file browser may be in front; find is for the
         // terminal, so that comes forward first.
@@ -489,6 +602,34 @@ class _SessionsScreenState extends State<SessionsScreen> {
       case _SessionMenu.close:
         await _closeActive();
     }
+  }
+
+  /// Picks files on this device for [session] and opens its file browser,
+  /// whose banner then asks which folder they go to: the same way on as a
+  /// file shared from another app.
+  Future<void> _pickUpload(SessionController session) async {
+    final entry = widget.sessions.sessions
+        .where((s) => identical(s.controller, session))
+        .firstOrNull;
+    if (entry == null) return;
+    final List<PickedLocalFile> files;
+    try {
+      files = await session.pickLocalFiles();
+    } on DeviceStorageException catch (e) {
+      if (mounted) showReplacingSnack(context, e.message);
+      return;
+    }
+    // The picker can be up a long time; the session may have gone meanwhile.
+    // A tab the user closed needs no telling; a connection that dropped does,
+    // or the files chosen vanish without a word.
+    if (!mounted || files.isEmpty) return;
+    if (widget.sessions.byId(entry.id) == null) return;
+    if (entry.isClosed) {
+      showReplacingSnack(context, context.l10n.sessionUploadClosed);
+      return;
+    }
+    session.requestUpload(files);
+    widget.sessions.showView(entry.id, SessionView.files);
   }
 
   void _addSession() {
@@ -658,6 +799,9 @@ class _SessionsScreenState extends State<SessionsScreen> {
       screenFocus: _screenFocus,
       terminals: widget.bridgeTerminals,
       onClose: () => unawaited(_closeSession(entry)),
+      splitRatio: _splitRatio,
+      onSplitRatioChanged: _setSplitRatio,
+      onHideFiles: () => _setTerminalFullWidth(true),
     );
   }
 
@@ -1048,6 +1192,12 @@ class _SessionsScreenState extends State<SessionsScreen> {
                     ],
                   );
               return [
+                // Needs the SSH side, as the file browser it opens does.
+                PopupMenuItem<_SessionMenu>(
+                  value: _SessionMenu.upload,
+                  enabled: !closed && !active.controller.isSshLostUnderMosh,
+                  child: Text(l10n.sessionUploadFiles),
+                ),
                 PopupMenuItem<_SessionMenu>(
                   value: _SessionMenu.find,
                   child: withKeys(
@@ -1244,6 +1394,9 @@ class _SessionPage extends StatefulWidget {
     required this.panes,
     required this.screenFocus,
     required this.onClose,
+    required this.splitRatio,
+    required this.onSplitRatioChanged,
+    required this.onHideFiles,
     this.terminals,
   });
 
@@ -1268,6 +1421,14 @@ class _SessionPage extends StatefulWidget {
 
   /// For the banner of a session an AI assistant drives.
   final BridgeTerminals? terminals;
+
+  /// The terminal's share of the page beside the files, and where a drag of
+  /// the line between them reports a new one.
+  final double splitRatio;
+  final ValueChanged<double> onSplitRatioChanged;
+
+  /// Gives the terminal the whole page, for the file browser's own button.
+  final VoidCallback onHideFiles;
 
   @override
   State<_SessionPage> createState() => _SessionPageState();
@@ -1304,6 +1465,14 @@ class _SessionPageState extends State<_SessionPage> {
     super.initState();
     _sessionChanges = _session.changes.listen(_handleSessionChange);
     _transferChanges = _session.transfers.changes.listen(_handleTransfers);
+    // A share to a host already open from the host list lands while no page
+    // is listening, so it is looked for here as well as on each change.
+    // After the frame: switching views notifies the screen being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _session.pendingUpload != null) {
+        widget.manager.showView(widget.entry.id, SessionView.files);
+      }
+    });
   }
 
   @override
@@ -1315,8 +1484,7 @@ class _SessionPageState extends State<_SessionPage> {
     if (!oldWidget.active && widget.active) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !widget.active) return;
-        if (widget.entry.view == SessionView.terminal &&
-            !widget.entry.isClosed) {
+        if (_terminalShown && !widget.entry.isClosed) {
           _terminalFocus.requestFocus();
         } else {
           _focusScreenIfStranded();
@@ -1327,23 +1495,50 @@ class _SessionPageState extends State<_SessionPage> {
     // the terminal to put the soft keyboard away, which a hardware keyboard
     // has no use for — the next key belongs in the terminal it just switched
     // back to. Off to the files some other way (a shared file arriving), the
-    // terminal behind them must not keep the keys.
+    // terminal behind them must not keep the keys — unless it is not behind
+    // them but beside them, or the window narrowing to one pane is what has
+    // just put the files in front.
     final view = widget.entry.view;
-    if (view != _shownView) {
-      _shownView = view;
-      if (widget.active &&
-          view == SessionView.terminal &&
-          !widget.entry.isClosed &&
-          InputProfile.of(context).keyboard) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && widget.active) _terminalFocus.requestFocus();
-        });
-      } else if (widget.active && view == SessionView.files) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && widget.active) _focusScreenIfStranded();
-        });
-      }
+    final viewChanged = view != _shownView;
+    _shownView = view;
+    final filesCameForward = widget.panes == _Panes.single &&
+        view == SessionView.files &&
+        (viewChanged || oldWidget.panes != _Panes.single);
+    if (viewChanged &&
+        widget.active &&
+        view == SessionView.terminal &&
+        !widget.entry.isClosed &&
+        InputProfile.of(context).keyboard) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active) _terminalFocus.requestFocus();
+      });
+    } else if (widget.active && filesCameForward) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active) _focusScreenIfStranded();
+      });
     }
+  }
+
+  /// Beside or below the files the terminal is always on screen, whatever
+  /// view the session last asked for: an upload asks for the files, which
+  /// there were showing already.
+  bool get _terminalShown =>
+      widget.panes != _Panes.single ||
+      widget.entry.view == SessionView.terminal;
+
+  /// The file browser's own button. The click on it gave the browser the
+  /// keyboard, which with the browser put away would leave the keys nowhere.
+  void _hideFiles() {
+    final keyboard = InputProfile.of(context).keyboard;
+    widget.onHideFiles();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.active) return;
+      if (keyboard && !widget.entry.isClosed) {
+        _terminalFocus.requestFocus();
+      } else {
+        widget.screenFocus.requestFocus();
+      }
+    });
   }
 
   /// Gives the keyboard to the screen where this page has left it nowhere
@@ -1470,6 +1665,9 @@ class _SessionPageState extends State<_SessionPage> {
       sessions: widget.manager,
       sessionId: widget.entry.id,
       initialShowHidden: widget.settingsStore.current.showHiddenFilesByDefault,
+      // Only while it shares the page; taking turns, the app bar's toggle is
+      // the way back to the terminal.
+      onHide: widget.panes == _Panes.single ? null : _hideFiles,
     );
   }
 
@@ -1512,11 +1710,15 @@ class _SessionPageState extends State<_SessionPage> {
                 axis: HingeAxis.sideBySide,
                 first: _terminalPane(),
                 second: _fileBrowserPane(),
+                ratio: widget.splitRatio,
+                onRatioChanged: widget.onSplitRatioChanged,
               ),
             _Panes.stacked => HingeSplit(
                 axis: HingeAxis.stacked,
                 first: _terminalPane(),
                 second: _fileBrowserPane(),
+                ratio: widget.splitRatio,
+                onRatioChanged: widget.onSplitRatioChanged,
               ),
           },
         ),
@@ -1530,8 +1732,12 @@ class _SessionPageState extends State<_SessionPage> {
 /// Only appears from the second session on. A strip with one tab in it is
 /// chrome that says nothing, and the whole point of the single-session case is
 /// that it should look exactly as it did before any of this existed.
+///
+/// With more tabs than fit, it scrolls: a mouse wheel turns sideways here,
+/// a mouse can drag it like a finger, and the tab in front is brought into
+/// view whenever that changes.
 @visibleForTesting
-class SessionTabStrip extends StatelessWidget {
+class SessionTabStrip extends StatefulWidget {
   const SessionTabStrip({
     super.key,
     required this.sessions,
@@ -1570,40 +1776,202 @@ class SessionTabStrip extends StatelessWidget {
   final void Function(ManagedSession target, TabDropPayload payload)? onDrop;
 
   @override
+  State<SessionTabStrip> createState() => _SessionTabStripState();
+}
+
+class _SessionTabStripState extends State<SessionTabStrip> {
+  static const double _stripPadding = 4;
+
+  final ScrollController _scroll = ScrollController();
+
+  /// One per tab, so that the one in front can be found and scrolled to.
+  final Map<String, GlobalKey> _tabKeys = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _revealActiveAfterFrame(animate: false);
+  }
+
+  @override
+  void didUpdateWidget(SessionTabStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final ids = {for (final entry in widget.sessions) entry.id};
+    _tabKeys.removeWhere((id, _) => !ids.contains(id));
+    // Only when the front changes — a tab tapped, Ctrl+Tab, a session opened
+    // — and not on every rebuild: the screen rebuilds on any change to any
+    // session, and the strip would keep snapping back from where the user
+    // had scrolled it.
+    if (widget.activeId != oldWidget.activeId) _revealActiveAfterFrame();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _revealActiveAfterFrame({bool animate = true}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _revealActive(animate: animate);
+    });
+  }
+
+  /// Scrolls just far enough to show the tab in front whole, so the tabs
+  /// around it move as little as they can.
+  void _revealActive({required bool animate}) {
+    final tab = _tabKeys[widget.activeId]?.currentContext?.findRenderObject();
+    if (tab is! RenderBox || !tab.attached || !_scroll.hasClients) return;
+    final viewport = RenderAbstractViewport.maybeOf(tab);
+    if (viewport == null) return;
+    final position = _scroll.position;
+    // With the strip's own padding either side, so the first and last tabs
+    // come to rest where they started rather than 4dp short of it.
+    final area = Rect.fromLTRB(
+      -_stripPadding,
+      0,
+      tab.size.width + _stripPadding,
+      tab.size.height,
+    );
+    final atStart = viewport.getOffsetToReveal(tab, 0, rect: area).offset;
+    final atEnd = viewport.getOffsetToReveal(tab, 1, rect: area).offset;
+    // A tab wider than the strip shows its start.
+    final wanted =
+        atEnd > atStart ? atStart : position.pixels.clamp(atEnd, atStart);
+    final target =
+        wanted.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (target == position.pixels) return;
+    if (animate) {
+      unawaited(
+        position.animateTo(
+          target,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    } else {
+      position.jumpTo(target);
+    }
+  }
+
+  /// A mouse wheel turns the strip sideways. Through the resolver, so that a
+  /// wheel event is handled once: a sideways swipe on a trackpad is already
+  /// the scroll view's own, and it claims the event first.
+  void _scrollByWheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_scroll.hasClients) return;
+    final delta = event.scrollDelta.dy + event.scrollDelta.dx;
+    final position = _scroll.position;
+    final target = (position.pixels + delta)
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (target == position.pixels) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (_scroll.hasClients) _scroll.position.pointerScroll(delta);
+    });
+  }
+
+  /// A mouse dragging the strip, as a finger would. Null between drags.
+  Drag? _mouseDrag;
+
+  void _startMouseDrag(DragStartDetails details) {
+    if (!_scroll.hasClients) return;
+    _mouseDrag = _scroll.position.drag(details, () => _mouseDrag = null);
+  }
+
+  void _updateMouseDrag(DragUpdateDetails details) =>
+      _mouseDrag?.update(details);
+
+  void _endMouseDrag(DragEndDetails details) => _mouseDrag?.end(details);
+
+  void _cancelMouseDrag() => _mouseDrag?.cancel();
+
+  GlobalKey _keyFor(String id) => _tabKeys.putIfAbsent(id, GlobalKey.new);
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final onDrop = widget.onDrop;
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
       child: SizedBox(
-        height: touch ? 52 : (compact ? 42 : 46),
+        height: widget.touch ? 52 : (widget.compact ? 42 : 46),
         child: Row(
           children: [
             Expanded(
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                itemCount: sessions.length,
-                itemBuilder: (context, index) {
-                  final entry = sessions[index];
-                  return _SessionTab(
-                    entry: entry,
-                    selected: entry.id == activeId,
-                    touch: touch,
-                    maxWidth: (compact ? 148 : 220) + (touch ? 16 : 0),
-                    onTap: () => onSelect(entry.id),
-                    onClose: () => onClose(entry),
-                    onDrop: onDrop == null
-                        ? null
-                        : (payload) => onDrop!(entry, payload),
-                  );
-                },
+              child: Listener(
+                onPointerSignal: _scrollByWheel,
+                child: ScrollConfiguration(
+                  // Everything but the mouse drags it as the scroll view's
+                  // own; the mouse has its own drag below.
+                  behavior: ScrollConfiguration.of(context).copyWith(
+                    dragDevices: {...PointerDeviceKind.values}
+                      ..remove(PointerDeviceKind.mouse),
+                    scrollbars: false,
+                  ),
+                  // Painted in the tabs' own bottom margin, so it takes no
+                  // height and covers no label. Only where it has something
+                  // to say: with nothing off screen there is no thumb. No
+                  // margin round it, which would put its track over the foot
+                  // of every tab, and a press there would page the strip.
+                  child: ScrollbarTheme(
+                    data: ScrollbarTheme.of(context).copyWith(
+                      crossAxisMargin: 0,
+                    ),
+                    child: Scrollbar(
+                      controller: _scroll,
+                      thumbVisibility: !widget.touch,
+                      thickness: 3,
+                      child: RawGestureDetector(
+                        gestures: {
+                          _MouseStripDrag: GestureRecognizerFactoryWithHandlers<
+                              _MouseStripDrag>(
+                            () => _MouseStripDrag(debugOwner: this),
+                            (drag) => drag
+                              ..dragStartBehavior = DragStartBehavior.down
+                              ..onStart = _startMouseDrag
+                              ..onUpdate = _updateMouseDrag
+                              ..onEnd = _endMouseDrag
+                              ..onCancel = _cancelMouseDrag,
+                          ),
+                        },
+                        child: SingleChildScrollView(
+                          controller: _scroll,
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: _stripPadding,
+                          ),
+                          // Every tab is built, not just those on screen, so
+                          // the one in front can always be found to scroll to.
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final entry in widget.sessions)
+                                _SessionTab(
+                                  key: _keyFor(entry.id),
+                                  entry: entry,
+                                  selected: entry.id == widget.activeId,
+                                  touch: widget.touch,
+                                  maxWidth: (widget.compact ? 148 : 220) +
+                                      (widget.touch ? 16 : 0),
+                                  onTap: () => widget.onSelect(entry.id),
+                                  onClose: () => widget.onClose(entry),
+                                  onDrop: onDrop == null
+                                      ? null
+                                      : (payload) => onDrop(entry, payload),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
             const VerticalDivider(width: 1, indent: 8, endIndent: 8),
             IconButton(
               tooltip: context.l10n.sessionNew,
               icon: const Icon(Icons.add, size: 20),
-              onPressed: onAdd,
+              onPressed: widget.onAdd,
             ),
           ],
         ),
@@ -1612,8 +1980,25 @@ class SessionTabStrip extends StatelessWidget {
   }
 }
 
+/// A mouse drag along the tab strip, taken only once the mouse has gone as
+/// far as a finger must before its drag counts. A scroll view's own drag
+/// takes a mouse at its first pixel, so a click that drifted by that much
+/// would pick no tab and close none.
+class _MouseStripDrag extends HorizontalDragGestureRecognizer {
+  _MouseStripDrag({super.debugOwner})
+      : super(supportedDevices: const {PointerDeviceKind.mouse});
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) =>
+      globalDistanceMoved.abs() > kTouchSlop;
+}
+
 class _SessionTab extends StatelessWidget {
   const _SessionTab({
+    super.key,
     required this.entry,
     required this.selected,
     required this.maxWidth,

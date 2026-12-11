@@ -26,6 +26,8 @@ class HostListActions {
     this.onToggleSelect,
     this.onSelectAllInGroup,
     this.onRunCommandInGroup,
+    this.onConnectAllInGroup,
+    this.onPushFilesToGroup,
   });
 
   final void Function(HostSection section) onToggleSection;
@@ -53,6 +55,12 @@ class HostListActions {
 
   /// "Run command on group…" in a named group's menu. Null leaves it out.
   final void Function(HostSection section)? onRunCommandInGroup;
+
+  /// "Connect all" in a named group's menu. Null leaves it out.
+  final void Function(HostSection section)? onConnectAllInGroup;
+
+  /// "Push files…" in a named group's menu. Null leaves it out.
+  final void Function(HostSection section)? onPushFilesToGroup;
 }
 
 /// Chooses and builds the saved-hosts list's per-section slivers.
@@ -226,15 +234,7 @@ Widget _listSection({
       collapsed: collapsed,
       variant: headerVariant,
       onToggle: searching ? null : () => actions.onToggleSection(section),
-      onRename: section.isUngrouped
-          ? null
-          : () => actions.onRenameGroup(section.group!),
-      onDelete: section.isUngrouped
-          ? null
-          : () => actions.onDeleteGroup(section.group!),
-      onRunCommand: section.isUngrouped || actions.onRunCommandInGroup == null
-          ? null
-          : () => actions.onRunCommandInGroup!(section),
+      actions: actions,
       selectionMode: selectionMode,
       selectedHostIds: selectedHostIds,
       onSelectAll: actions.onSelectAllInGroup,
@@ -286,15 +286,7 @@ Widget _gridSection({
       collapsed: collapsed,
       variant: _HeaderVariant.aurora,
       onToggle: searching ? null : () => actions.onToggleSection(section),
-      onRename: section.isUngrouped
-          ? null
-          : () => actions.onRenameGroup(section.group!),
-      onDelete: section.isUngrouped
-          ? null
-          : () => actions.onDeleteGroup(section.group!),
-      onRunCommand: section.isUngrouped || actions.onRunCommandInGroup == null
-          ? null
-          : () => actions.onRunCommandInGroup!(section),
+      actions: actions,
       selectionMode: selectionMode,
       selectedHostIds: selectedHostIds,
       onSelectAll: actions.onSelectAllInGroup,
@@ -369,15 +361,7 @@ Widget _awsSection({
       collapsed: collapsed,
       variant: _HeaderVariant.aws,
       onToggle: searching ? null : () => actions.onToggleSection(section),
-      onRename: section.isUngrouped
-          ? null
-          : () => actions.onRenameGroup(section.group!),
-      onDelete: section.isUngrouped
-          ? null
-          : () => actions.onDeleteGroup(section.group!),
-      onRunCommand: section.isUngrouped || actions.onRunCommandInGroup == null
-          ? null
-          : () => actions.onRunCommandInGroup!(section),
+      actions: actions,
       selectionMode: selectionMode,
       selectedHostIds: selectedHostIds,
       onSelectAll: actions.onSelectAllInGroup,
@@ -561,15 +545,7 @@ Widget _gcpSection({
       collapsed: collapsed,
       variant: _HeaderVariant.gcp,
       onToggle: searching ? null : () => actions.onToggleSection(section),
-      onRename: section.isUngrouped
-          ? null
-          : () => actions.onRenameGroup(section.group!),
-      onDelete: section.isUngrouped
-          ? null
-          : () => actions.onDeleteGroup(section.group!),
-      onRunCommand: section.isUngrouped || actions.onRunCommandInGroup == null
-          ? null
-          : () => actions.onRunCommandInGroup!(section),
+      actions: actions,
       selectionMode: selectionMode,
       selectedHostIds: selectedHostIds,
       onSelectAll: actions.onSelectAllInGroup,
@@ -727,7 +703,7 @@ class _GcpHostCard extends StatelessWidget {
 
 // ---------------------------------------------------------------------------
 // Shared header chrome — background/stripe/padding/text vary by
-// [_HeaderVariant], everything else (chevron, count, rename/delete menu) is
+// [_HeaderVariant], everything else (chevron, count, group menu) is
 // identical, so all four idioms stay behaviourally in lock-step.
 // ---------------------------------------------------------------------------
 
@@ -737,9 +713,7 @@ class _StyledGroupHeader extends StatelessWidget {
     required this.collapsed,
     required this.variant,
     required this.onToggle,
-    this.onRename,
-    this.onDelete,
-    this.onRunCommand,
+    required this.actions,
     this.selectionMode = false,
     this.selectedHostIds = const <String>{},
     this.onSelectAll,
@@ -749,9 +723,9 @@ class _StyledGroupHeader extends StatelessWidget {
   final bool collapsed;
   final _HeaderVariant variant;
   final VoidCallback? onToggle;
-  final VoidCallback? onRename;
-  final VoidCallback? onDelete;
-  final VoidCallback? onRunCommand;
+
+  /// Where the group menu's entries come from; see [_GroupOverflowMenu].
+  final HostListActions actions;
 
   /// While true, [onSelectAll] is offered as a tristate checkbox in place of
   /// the collapse chevron's usual neighbour — checked when every host in
@@ -866,11 +840,7 @@ class _StyledGroupHeader extends StatelessWidget {
             color: scheme.onSurfaceVariant,
           ),
         ),
-        _GroupOverflowMenu(
-          onRename: onRename,
-          onDelete: onDelete,
-          onRunCommand: onRunCommand,
-        ),
+        _GroupOverflowMenu(section: section, actions: actions),
       ],
     );
 
@@ -883,52 +853,64 @@ class _StyledGroupHeader extends StatelessWidget {
   }
 }
 
-/// The rename/delete overflow menu — identical across every variant, only
-/// shown for a named group, never for Ungrouped. A fixed-width blank when
-/// there is nothing to show, so the count column stays aligned whether or
-/// not a given section has the menu.
+/// A named group's overflow menu — identical across every variant, never
+/// shown for Ungrouped, which has no name to act on. A fixed-width blank
+/// there instead, so the count column stays aligned whether or not a given
+/// section has the menu.
 class _GroupOverflowMenu extends StatelessWidget {
-  const _GroupOverflowMenu({this.onRename, this.onDelete, this.onRunCommand});
+  const _GroupOverflowMenu({required this.section, required this.actions});
 
-  final VoidCallback? onRename;
-  final VoidCallback? onDelete;
-  final VoidCallback? onRunCommand;
+  final HostSection section;
+  final HostListActions actions;
 
   @override
   Widget build(BuildContext context) {
-    if (onRename == null && onDelete == null && onRunCommand == null) {
-      return const SizedBox(width: 40);
-    }
+    final group = section.group;
+    if (group == null) return const SizedBox(width: 40);
+    final l10n = context.l10n;
+    final connectAll = actions.onConnectAllInGroup;
+    final runCommand = actions.onRunCommandInGroup;
+    final pushFiles = actions.onPushFilesToGroup;
     return PopupMenuButton<_GroupMenuAction>(
-      tooltip: context.l10n.hostListGroupActions,
+      tooltip: l10n.hostListGroupActions,
       icon: const Icon(Icons.more_vert, size: 20),
       onSelected: (action) => switch (action) {
-        _GroupMenuAction.run => onRunCommand?.call(),
-        _GroupMenuAction.rename => onRename?.call(),
-        _GroupMenuAction.delete => onDelete?.call(),
+        _GroupMenuAction.connectAll => connectAll?.call(section),
+        _GroupMenuAction.run => runCommand?.call(section),
+        _GroupMenuAction.push => pushFiles?.call(section),
+        _GroupMenuAction.rename => actions.onRenameGroup(group),
+        _GroupMenuAction.delete => actions.onDeleteGroup(group),
       },
       itemBuilder: (context) => [
-        if (onRunCommand != null)
+        if (connectAll != null)
+          PopupMenuItem(
+            value: _GroupMenuAction.connectAll,
+            child: Text(l10n.hostListConnectAll),
+          ),
+        if (runCommand != null)
           PopupMenuItem(
             value: _GroupMenuAction.run,
-            child: Text(context.l10n.hostListRunCommandOnGroup),
+            child: Text(l10n.hostListRunCommandOnGroup),
           ),
-        if (onRename != null)
+        if (pushFiles != null)
           PopupMenuItem(
-            value: _GroupMenuAction.rename,
-            child: Text(context.l10n.hostGroupRename),
+            value: _GroupMenuAction.push,
+            child: Text(l10n.hostListPushFilesToGroup),
           ),
-        if (onDelete != null)
-          PopupMenuItem(
-            value: _GroupMenuAction.delete,
-            child: Text(context.l10n.hostListDeleteGroup),
-          ),
+        PopupMenuItem(
+          value: _GroupMenuAction.rename,
+          child: Text(l10n.hostGroupRename),
+        ),
+        PopupMenuItem(
+          value: _GroupMenuAction.delete,
+          child: Text(l10n.hostListDeleteGroup),
+        ),
       ],
     );
   }
 }
 
-enum _GroupMenuAction { run, rename, delete }
+enum _GroupMenuAction { connectAll, run, push, rename, delete }
 
 // ---------------------------------------------------------------------------
 // Row/card widgets shared or nearly-shared across variants.

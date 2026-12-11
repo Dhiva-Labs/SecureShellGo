@@ -563,6 +563,8 @@ void main() {
       bridgeReadSensitivePaths: true,
       bridgeExtraBlockedPaths: ['/x'],
       bridgeTimedApprovalMinutes: 15,
+      terminalFullWidth: true,
+      terminalSplitRatio: 0.7,
     );
     const bridgeKeys = {
       'bridgeEnabled',

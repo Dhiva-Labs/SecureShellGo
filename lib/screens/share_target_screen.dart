@@ -79,6 +79,10 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
       final target = live.first;
       target.controller.requestUpload(widget.files);
       widget.sessions.select(target.id);
+      // Straight to its files: the sessions screen is not up yet to hear the
+      // request, and on a phone the session would come back showing its
+      // terminal, with the Upload button out of sight behind it.
+      widget.sessions.showView(target.id, SessionView.files);
       Navigator.of(context).pop(true);
       return;
     }

@@ -205,6 +205,8 @@ class AppSettings {
     this.assistantProvider = AssistantProviderKind.anthropic,
     this.assistantBaseUrl = '',
     this.assistantModel = '',
+    this.terminalFullWidth = false,
+    this.terminalSplitRatio = defaultTerminalSplitRatio,
   });
 
   static const double defaultFontSize = 13;
@@ -222,6 +224,13 @@ class AppSettings {
   /// The choices Settings offers. Anything else read from disk — a hand
   /// edit, a value from a later version — falls back to the default.
   static const List<int> scrollbackChoices = [1000, 5000, 10000, 50000];
+
+  /// The terminal's share of a session page it splits with the file browser:
+  /// 3:2, as it was before the divider could be dragged. The range keeps
+  /// either pane from being dragged down to nothing.
+  static const double defaultTerminalSplitRatio = 0.6;
+  static const double minTerminalSplitRatio = 0.25;
+  static const double maxTerminalSplitRatio = 0.85;
 
   final double terminalFontSize;
   final TerminalColorScheme colorScheme;
@@ -325,6 +334,16 @@ class AppSettings {
   /// The model name to ask for.
   final String assistantModel;
 
+  /// Whether the terminal takes the whole session page where it could share
+  /// it with the file browser. Kept so that hiding the files stays hidden for
+  /// the next session and after a restart.
+  final bool terminalFullWidth;
+
+  /// The terminal's share of the page when it and the file browser are side
+  /// by side; see [defaultTerminalSplitRatio]. Only [copyWith] and
+  /// [fromJson] keep it in range.
+  final double terminalSplitRatio;
+
   static const List<int> bridgeTimedApprovalChoices = [0, 5, 15, 60];
 
   static int _validTimedApproval(int minutes) =>
@@ -382,6 +401,16 @@ class AppSettings {
     return size;
   }
 
+  /// Keeps a split ratio inside [minTerminalSplitRatio] and
+  /// [maxTerminalSplitRatio]; anything that is not a finite number reads as
+  /// the default.
+  static double clampTerminalSplitRatio(double ratio) {
+    if (!ratio.isFinite) return defaultTerminalSplitRatio;
+    if (ratio < minTerminalSplitRatio) return minTerminalSplitRatio;
+    if (ratio > maxTerminalSplitRatio) return maxTerminalSplitRatio;
+    return ratio;
+  }
+
   AppSettings copyWith({
     double? terminalFontSize,
     TerminalColorScheme? colorScheme,
@@ -411,6 +440,8 @@ class AppSettings {
     AssistantProviderKind? assistantProvider,
     String? assistantBaseUrl,
     String? assistantModel,
+    bool? terminalFullWidth,
+    double? terminalSplitRatio,
     String? localeOverride,
     bool clearLocaleOverride = false,
   }) {
@@ -451,6 +482,10 @@ class AppSettings {
       assistantProvider: assistantProvider ?? this.assistantProvider,
       assistantBaseUrl: assistantBaseUrl ?? this.assistantBaseUrl,
       assistantModel: assistantModel ?? this.assistantModel,
+      terminalFullWidth: terminalFullWidth ?? this.terminalFullWidth,
+      terminalSplitRatio: clampTerminalSplitRatio(
+        terminalSplitRatio ?? this.terminalSplitRatio,
+      ),
     );
   }
 
@@ -484,6 +519,8 @@ class AppSettings {
         'keyBarMode': keyBarMode.name,
         'editorFontSize': editorFontSize,
         'diagnosticsLog': diagnosticsLog,
+        'terminalFullWidth': terminalFullWidth,
+        'terminalSplitRatio': terminalSplitRatio,
         if (localeOverride != null) 'localeOverride': localeOverride,
         // Each written only when it differs from the default, so a settings
         // file that never used the bridge saves exactly as it did before.
@@ -553,6 +590,14 @@ class AppSettings {
         (json['editorFontSize'] as num?)?.toDouble() ?? terminalFontSize,
       ),
       diagnosticsLog: json['diagnosticsLog'] as bool? ?? false,
+      // Absent from older files: the files beside the terminal, split 3:2.
+      terminalFullWidth: json['terminalFullWidth'] == true,
+      terminalSplitRatio: clampTerminalSplitRatio(
+        switch (json['terminalSplitRatio']) {
+          final num ratio => ratio.toDouble(),
+          _ => defaultTerminalSplitRatio,
+        },
+      ),
       localeOverride: switch (json['localeOverride']) {
         final String tag when tag.trim().isNotEmpty => tag,
         _ => null,

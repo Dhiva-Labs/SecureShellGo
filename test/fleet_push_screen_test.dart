@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secure_shell_go/models/app_settings.dart';
 import 'package:secure_shell_go/models/host.dart';
 import 'package:secure_shell_go/models/remote_entry.dart';
 import 'package:secure_shell_go/screens/fleet_push_screen.dart';
@@ -13,6 +14,7 @@ import 'package:secure_shell_go/services/known_hosts_service.dart';
 import 'package:secure_shell_go/services/session_manager.dart';
 import 'package:secure_shell_go/services/sftp_service.dart';
 import 'package:secure_shell_go/services/ssh_service.dart';
+import 'package:secure_shell_go/theme.dart';
 
 /// A minimal in-memory [RemoteFileSystem] — just enough to let a fresh-dial
 /// upload run to completion, for [FleetPushResultsScreen]'s own widget test
@@ -170,8 +172,12 @@ void main() {
     if (await tempDir.exists()) await tempDir.delete(recursive: true);
   });
 
-  Widget buildScreen({required List<PickedLocalFile> files}) {
+  Widget buildScreen({
+    required List<PickedLocalFile> files,
+    ThemeData? theme,
+  }) {
     return MaterialApp(
+      theme: theme,
       home: FleetPushScreen(
         hosts: [host('h1', label: 'Alpha'), host('h2', label: 'Beta')],
         sessions: sessions,
@@ -219,6 +225,40 @@ void main() {
     expect(find.text('•  Alpha'), findsOneWidget);
     expect(find.text('•  Beta'), findsOneWidget);
   });
+
+  // Under the app's own theme, not Flutter's default: that theme gives every
+  // FilledButton an infinite minimum width, and the confirm step once put
+  // Start in a Row with it — a layout failure that, in a release build, left
+  // the step showing Back and nothing to push with.
+  for (final style in UiStyle.values) {
+    testWidgets('the confirm step shows a working Start button under the '
+        '${style.name} theme', (tester) async {
+      await tester.pumpWidget(buildScreen(
+        files: const [
+          PickedLocalFile(path: '/tmp/report.pdf', name: 'report.pdf', size: 42),
+        ],
+        theme: AppTheme.themeFor(style, Brightness.dark),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Choose files…'));
+      await tester.pumpAndSettle();
+      final nextButton = find.widgetWithText(FilledButton, 'Next');
+      await tester.ensureVisible(nextButton);
+      await tester.pumpAndSettle();
+      await tester.tap(nextButton);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final start = find.widgetWithText(FilledButton, 'Push');
+      expect(start, findsOneWidget);
+      final box = tester.renderObject<RenderBox>(start);
+      expect(box.hasSize, isTrue);
+      expect(box.size.width, greaterThan(0));
+      expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+      expect(find.widgetWithText(OutlinedButton, 'Back'), findsOneWidget);
+    });
+  }
 
   testWidgets('removing a picked file drops it from the list and can '
       'disable Next again', (tester) async {

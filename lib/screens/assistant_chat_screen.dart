@@ -359,9 +359,12 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
                 ),
               ),
               const SizedBox(width: 8),
+              // Both override minimumSize: the app theme's is infinitely
+              // wide, and a Row cannot lay that out — the button vanished.
               if (running)
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
                     backgroundColor: Theme.of(context).colorScheme.error,
                     foregroundColor: Theme.of(context).colorScheme.onError,
                   ),
@@ -371,6 +374,9 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
                 )
               else
                 FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                  ),
                   icon: const Icon(Icons.send),
                   label: Text(l10n.assistantSend),
                   onPressed: _conversation == null ? null : _send,
