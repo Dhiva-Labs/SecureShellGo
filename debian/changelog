@@ -1,3 +1,17 @@
+secureshellgo (1.9.0~noble1) noble; urgency=medium
+
+  * Connect all in a group's menu opens a session to every server in it,
+    with progress, Cancel and one list of the ones that did not connect.
+  * Upload files in a server's menu and in the session menu; Push files in
+    a group's menu. The file browser beside the terminal can be put away,
+    and the line between them dragged.
+  * The mouse wheel over the session tabs switches sessions.
+  * Push files to selected servers shows its Push button again, and the
+    assistant chat its Send button.
+  * Servers that sign in with the system's SSH agent connect again.
+
+ -- Dhiva Labs <dhivakar1010@gmail.com>  Sat, 12 Dec 2026 12:00:00 +0530
+
 secureshellgo (1.8.2~noble1) noble; urgency=medium
 
   * Remote desktop on a phone held sideways puts its controls in columns
