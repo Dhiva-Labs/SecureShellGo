@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/services.dart' show HardwareKeyboard;
 
 import '../l10n/l10n.dart';
 import '../models/app_settings.dart';
@@ -1854,12 +1855,62 @@ class _SessionTabStripState extends State<SessionTabStrip> {
     }
   }
 
-  /// A mouse wheel turns the strip sideways. Through the resolver, so that a
-  /// wheel event is handled once: a sideways swipe on a trackpad is already
-  /// the scroll view's own, and it claims the event first.
-  void _scrollByWheel(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || !_scroll.hasClients) return;
-    final delta = event.scrollDelta.dy + event.scrollDelta.dx;
+  /// How far the wheel has turned towards the next tab (positive) or the
+  /// previous one, carried between events: a high-resolution wheel or a
+  /// trackpad arrives in small steps, and those add up to one tab at a time
+  /// as a notch of an ordinary wheel does.
+  double _wheelTravel = 0;
+
+  /// The travel that moves one tab. A notch of a mouse wheel arrives as
+  /// 20dp or more on every desktop; a trackpad, which can send dozens of
+  /// small steps a second, has to travel further.
+  static const double _mouseStepToSwitch = 20;
+  static const double _trackpadStepToSwitch = 60;
+
+  /// The wheel over the tabs moves to the next or the previous session, as it
+  /// does over a browser's tabs: down for the next one, up for the one
+  /// before, stopping at either end. Sideways — Shift with the wheel, a tilt
+  /// wheel, a trackpad swipe — still scrolls the strip itself, so a long row
+  /// can be looked along without leaving the session in front.
+  ///
+  /// Through the resolver, so each event is handled once: the strip's own
+  /// scroll view claims a sideways one first.
+  void _handleWheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final dx = event.scrollDelta.dx;
+    final dy = event.scrollDelta.dy;
+    if (HardwareKeyboard.instance.isShiftPressed || dx.abs() > dy.abs()) {
+      _scrollSideways(event, dx.abs() > dy.abs() ? dx : dy);
+      return;
+    }
+    if (dy == 0) return;
+
+    final ids = [for (final entry in widget.sessions) entry.id];
+    final at = ids.indexOf(widget.activeId ?? '');
+    if (at < 0) return;
+    // A turn back the other way starts again from nothing, rather than first
+    // having to undo what was left over from the last one.
+    if (_wheelTravel != 0 && _wheelTravel.sign != dy.sign) _wheelTravel = 0;
+    _wheelTravel += dy;
+    final step = event.kind == PointerDeviceKind.trackpad
+        ? _trackpadStepToSwitch
+        : _mouseStepToSwitch;
+    if (_wheelTravel.abs() < step) {
+      // Still on its way to a tab: taken, so nothing under the strip
+      // scrolls meanwhile.
+      GestureBinding.instance.pointerSignalResolver.register(event, (_) {});
+      return;
+    }
+    final next = at + (_wheelTravel > 0 ? 1 : -1);
+    _wheelTravel = 0;
+    if (next < 0 || next >= ids.length) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      widget.onSelect(ids[next]);
+    });
+  }
+
+  void _scrollSideways(PointerScrollEvent event, double delta) {
+    if (!_scroll.hasClients || delta == 0) return;
     final position = _scroll.position;
     final target = (position.pixels + delta)
         .clamp(position.minScrollExtent, position.maxScrollExtent);
@@ -1898,7 +1949,7 @@ class _SessionTabStripState extends State<SessionTabStrip> {
           children: [
             Expanded(
               child: Listener(
-                onPointerSignal: _scrollByWheel,
+                onPointerSignal: _handleWheel,
                 child: ScrollConfiguration(
                   // Everything but the mouse drags it as the scroll view's
                   // own; the mouse has its own drag below.

@@ -257,29 +257,134 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('a mouse wheel turns it sideways, as far as it goes',
-        (tester) async {
-      final sessions = openMany(12);
-      await pumpStrip(tester, activeId: sessions.first.id);
-      expect(offset(tester), 0);
+    group('the wheel over it', () {
+      late List<ManagedSession> sessions;
+      late List<String> picked;
+      late String active;
 
-      final mouse = TestPointer(1, PointerDeviceKind.mouse);
-      await tester.sendEventToBinding(
-        mouse.hover(tester.getCenter(find.text('Server number 1'))),
-      );
-      await tester.sendEventToBinding(mouse.scroll(const Offset(0, 120)));
-      await tester.pump();
-      expect(offset(tester), 120);
+      Future<void> pump(WidgetTester tester) => pumpStrip(
+            tester,
+            activeId: active,
+            onSelect: (id) {
+              picked.add(id);
+              active = id;
+            },
+          );
 
-      // Back past the start stops at it.
-      await tester.sendEventToBinding(mouse.scroll(const Offset(0, -500)));
-      await tester.pump();
-      expect(offset(tester), 0);
+      Future<TestPointer> pointAtStrip(
+        WidgetTester tester, {
+        PointerDeviceKind kind = PointerDeviceKind.mouse,
+      }) async {
+        final pointer = TestPointer(1, kind);
+        await tester.sendEventToBinding(
+          pointer.hover(tester.getCenter(find.text('Server number 1'))),
+        );
+        return pointer;
+      }
 
-      // And a sideways one is the scroll view's own, taken once.
-      await tester.sendEventToBinding(mouse.scroll(const Offset(80, 0)));
-      await tester.pump();
-      expect(offset(tester), 80);
+      Future<void> wheel(
+        WidgetTester tester,
+        TestPointer pointer,
+        Offset delta,
+      ) async {
+        await tester.sendEventToBinding(pointer.scroll(delta));
+        await pump(tester);
+      }
+
+      setUp(() {
+        sessions = openMany(12);
+        picked = [];
+        active = sessions[1].id;
+      });
+
+      testWidgets('moves to the next tab and back, as over a browser\'s '
+          'tabs, and stops at either end', (tester) async {
+        await pump(tester);
+        final mouse = await pointAtStrip(tester);
+
+        await wheel(tester, mouse, const Offset(0, 53));
+        expect(picked, [sessions[2].id]);
+
+        await wheel(tester, mouse, const Offset(0, -53));
+        await wheel(tester, mouse, const Offset(0, -53));
+        expect(picked, [sessions[2].id, sessions[1].id, sessions[0].id]);
+
+        // Up from the first tab: nowhere to go, and no wrapping round.
+        await wheel(tester, mouse, const Offset(0, -53));
+        expect(picked, hasLength(3));
+        expect(active, sessions[0].id);
+      });
+
+      testWidgets('one notch is one tab, however big the notch', (
+        tester,
+      ) async {
+        await pump(tester);
+        final mouse = await pointAtStrip(tester);
+
+        await wheel(tester, mouse, const Offset(0, 400));
+        expect(picked, [sessions[2].id]);
+      });
+
+      testWidgets('the small steps of a fine wheel add up to one tab', (
+        tester,
+      ) async {
+        await pump(tester);
+        final mouse = await pointAtStrip(tester);
+
+        await wheel(tester, mouse, const Offset(0, 8));
+        await wheel(tester, mouse, const Offset(0, 8));
+        expect(picked, isEmpty);
+        await wheel(tester, mouse, const Offset(0, 8));
+        expect(picked, [sessions[2].id]);
+
+        // Turned back, it starts again from nothing.
+        await wheel(tester, mouse, const Offset(0, 8));
+        await wheel(tester, mouse, const Offset(0, -8));
+        await wheel(tester, mouse, const Offset(0, -8));
+        expect(picked, [sessions[2].id]);
+        await wheel(tester, mouse, const Offset(0, -8));
+        expect(picked, [sessions[2].id, sessions[1].id]);
+      });
+
+      testWidgets('a trackpad has to travel further for each tab', (
+        tester,
+      ) async {
+        await pump(tester);
+        final pad = await pointAtStrip(tester, kind: PointerDeviceKind.trackpad);
+
+        await wheel(tester, pad, const Offset(0, 25));
+        await wheel(tester, pad, const Offset(0, 25));
+        expect(picked, isEmpty);
+        await wheel(tester, pad, const Offset(0, 25));
+        expect(picked, [sessions[2].id]);
+      });
+
+      testWidgets('sideways still scrolls the strip, without changing tabs', (
+        tester,
+      ) async {
+        await pump(tester);
+        final mouse = await pointAtStrip(tester);
+        final before = offset(tester);
+
+        await wheel(tester, mouse, const Offset(80, 0));
+        expect(offset(tester), before + 80);
+        expect(picked, isEmpty);
+      });
+
+      testWidgets('Shift with the wheel scrolls the strip, as far as it goes, '
+          'without changing tabs', (tester) async {
+        await pump(tester);
+        final mouse = await pointAtStrip(tester);
+        final before = offset(tester);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await wheel(tester, mouse, const Offset(0, 120));
+        expect(offset(tester), before + 120);
+        await wheel(tester, mouse, const Offset(0, -5000));
+        expect(offset(tester), 0);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        expect(picked, isEmpty);
+      });
     });
 
     testWidgets('a mouse drags it, and a click is still a click',
