@@ -1340,7 +1340,7 @@ class SessionController {
     final dial = _connectWithAgentForwarding;
     final resolve = _resolveDestinationCredentials;
     if (dial == null || resolve == null) return null;
-    final credentials = await resolve(host.id);
+    final credentials = signInCredentials(host, await resolve(host.id));
     if (credentials == null) return null;
     return dial(host, credentials);
   }

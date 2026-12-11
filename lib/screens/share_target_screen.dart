@@ -91,7 +91,10 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
       _connectingHostId = host.id;
     });
 
-    final credentials = await widget.credentialStore.load(host.id);
+    final credentials = signInCredentials(
+      host,
+      await widget.credentialStore.load(host.id),
+    );
     if (!mounted) return;
     if (credentials == null) {
       setState(() {

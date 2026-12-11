@@ -450,7 +450,10 @@ class _HostListScreenState extends State<HostListScreen> {
   Future<_DialOutcome> _dial(Host host) async {
     setState(() => _connectingHostId = host.id);
     try {
-      final credentials = await widget.credentialStore.load(host.id);
+      final credentials = signInCredentials(
+        host,
+        await widget.credentialStore.load(host.id),
+      );
       if (!mounted) return const _Abandoned();
       if (credentials == null) {
         return _Failed(

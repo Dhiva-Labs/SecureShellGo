@@ -880,7 +880,8 @@ class SshService {
     final resolver = jumpHosts!;
     final SshCredentials? credentials;
     try {
-      credentials = await resolver.loadCredentials(hop.id);
+      credentials =
+          signInCredentials(hop, await resolver.loadCredentials(hop.id));
     } catch (_) {
       // A lookup that cannot answer without a person (the AI Bridge's) says
       // so by throwing; the hop's socket is ours to close either way.

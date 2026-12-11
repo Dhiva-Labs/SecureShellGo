@@ -792,4 +792,48 @@ void main() {
       expect(ssh.dialled, isEmpty);
     });
   });
+
+  // An agent host keeps no secret, so "nothing saved" is its normal state:
+  // every way in once answered it with "No saved credentials".
+  group('a host that signs in with the OS agent', () {
+    final agent = Host(
+      id: 'g',
+      label: 'Agent box',
+      hostname: 'g.example.test',
+      port: 22,
+      username: 'ops',
+      authMethod: SshAuthMethod.agent,
+      group: 'Work',
+    );
+
+    testWidgets('connects from a tap with nothing saved for it', (
+      tester,
+    ) async {
+      await pumpHostList(tester, saved: [agent], withoutCredentials: {'g'});
+
+      await tester.tap(find.text('Agent box'));
+      await settle(tester);
+
+      expect(find.text('No saved credentials for this host.'), findsNothing);
+      expect(ssh.dialled, ['g']);
+      expect(sessions.liveForHost('g'), hasLength(1));
+      expect(find.byType(SessionsScreen), findsOneWidget);
+    });
+
+    testWidgets('is signed in to by Connect all, while a password host with '
+        'nothing saved is still reported', (tester) async {
+      await pumpHostList(
+        tester,
+        saved: [agent, _beta],
+        withoutCredentials: {'g', 'b'},
+      );
+
+      await chooseFromGroupMenu(tester, 'Connect all');
+
+      expect(ssh.dialled, ['g']);
+      expect(sessions.liveForHost('g'), hasLength(1));
+      expect(find.textContaining('Beta'), findsWidgets);
+      expect(find.text('No saved credentials for this host.'), findsOneWidget);
+    });
+  });
 }

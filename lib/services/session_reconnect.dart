@@ -260,7 +260,8 @@ class SessionReconnector {
     HostKeyPrompt? refused;
 
     try {
-      final credentials = await _support.loadCredentials(host.id);
+      final credentials =
+          signInCredentials(host, await _support.loadCredentials(host.id));
       if (_isStale(policy)) return;
       if (credentials == null) {
         policy.failed(ReconnectFailure.noCredentials);
