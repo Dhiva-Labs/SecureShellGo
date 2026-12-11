@@ -592,3 +592,13 @@ class SshCredentials {
   final String? privateKeyPem;
   final String? passphrase;
 }
+
+/// What [host] signs in with, given what is [saved] for it; null when that
+/// is nothing and the host needs a secret.
+///
+/// A host that signs in through the OS agent keeps no secret of its own —
+/// saving one deletes whatever was there — so nothing saved is its normal
+/// state, not a missing password. Treating it as missing refused every such
+/// host at the door with "no saved credentials".
+SshCredentials? signInCredentials(Host host, SshCredentials? saved) =>
+    saved ?? (host.authMethod.storesNoSecret ? const SshCredentials() : null);

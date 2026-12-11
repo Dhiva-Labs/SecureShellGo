@@ -99,6 +99,38 @@ void main() {
     });
   });
 
+  group('signInCredentials', () {
+    test('an agent host with nothing saved signs in with no secret', () {
+      final agent = host.copyWith(authMethod: SshAuthMethod.agent);
+      final creds = signInCredentials(agent, null);
+      expect(creds, isNotNull);
+      expect(creds!.password, isNull);
+      expect(creds.privateKeyPem, isNull);
+    });
+
+    test('a password or key host with nothing saved has nothing to use', () {
+      expect(
+        signInCredentials(
+          host.copyWith(authMethod: SshAuthMethod.password),
+          null,
+        ),
+        isNull,
+      );
+      expect(
+        signInCredentials(
+          host.copyWith(authMethod: SshAuthMethod.privateKey),
+          null,
+        ),
+        isNull,
+      );
+    });
+
+    test('whatever is saved is used as it is', () {
+      const saved = SshCredentials(password: 'pw');
+      expect(signInCredentials(host, saved), same(saved));
+    });
+  });
+
   group('HostColorLabel', () {
     test('every value has a distinct, human-readable label', () {
       final labels = {for (final v in HostColorLabel.values) v.label};

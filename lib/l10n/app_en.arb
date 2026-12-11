@@ -129,6 +129,50 @@
   "@hostListActionBrowseFilesSubtitle": {
     "description": "Host list: explanation under Browse files."
   },
+  "hostListActionUploadFiles": "Upload files…",
+  "@hostListActionUploadFiles": {
+    "description": "Host list: host action that picks files on this device, then connects into the host's file browser, where the user chooses the folder to upload them to. The ellipsis means a picker follows."
+  },
+  "hostListActionUploadFilesSubtitle": "Pick files, then choose the folder on the server",
+  "@hostListActionUploadFilesSubtitle": {
+    "description": "Host list: explanation under the Upload files action."
+  },
+  "hostListConnectAll": "Connect all",
+  "@hostListConnectAll": {
+    "description": "Host list: group menu item that opens a session on every host in the group that is not already connected, one after another."
+  },
+  "hostListPushFilesToGroup": "Push files…",
+  "@hostListPushFilesToGroup": {
+    "description": "Host list: group menu item that uploads the same files to every host in the group at once. The ellipsis means a screen follows."
+  },
+  "hostListConnectAllFailed": "{count, plural, =1{1 host did not connect} other{{count} hosts did not connect}}",
+  "@hostListConnectAllFailed": {
+    "description": "Host list: title of the dialog shown after Connect all, listing each host in the group that could not be connected and why.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "hostListConnectAllProgress": "Connecting to {host} ({current} of {total})…",
+  "@hostListConnectAllProgress": {
+    "description": "Host list: strip shown while Connect all signs in to a group's hosts one after another. {host} is the host being connected now; {current} is its place among the hosts being connected and {total} how many there are, e.g. \"Connecting to web-1 (2 of 5)…\". Hosts already connected are not counted.",
+    "placeholders": {
+      "host": {
+        "type": "String",
+        "example": "web-1"
+      },
+      "current": {
+        "type": "int",
+        "example": "2"
+      },
+      "total": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
   "hostListActionEdit": "Edit",
   "@hostListActionEdit": {
     "description": "Host list: host action that opens the host's settings form."
@@ -2709,6 +2753,18 @@
   "sessionSnippets": "Snippets",
   "@sessionSnippets": {
     "description": "Session screen: tooltip and menu item that open the saved-commands (snippets) picker."
+  },
+  "sessionUploadFiles": "Upload files…",
+  "@sessionUploadFiles": {
+    "description": "Session screen: overflow-menu item that picks files on this device to upload, then opens the file browser to choose the folder they go to."
+  },
+  "filesHideBrowser": "Hide file browser",
+  "@filesHideBrowser": {
+    "description": "File browser toolbar, beside or below the terminal on a wide window: tooltip of the button that hides the file browser so the terminal takes the whole page. The app bar's \"Show files beside the terminal\" button brings it back."
+  },
+  "sessionUploadClosed": "The session closed while the files were being chosen. Reconnect, then upload them again.",
+  "@sessionUploadClosed": {
+    "description": "Session screen: snackbar after 'Upload files…' when the connection dropped while the device's file picker was open, so the chosen files were not queued for upload."
   },
   "sessionFindInTerminal": "Find in terminal",
   "@sessionFindInTerminal": {

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secure_shell_go/models/app_settings.dart';
 import 'package:secure_shell_go/models/host.dart';
 import 'package:secure_shell_go/models/host_ai_access.dart';
 import 'package:secure_shell_go/screens/assistant_chat_screen.dart';
@@ -13,6 +14,7 @@ import 'package:secure_shell_go/services/known_hosts_service.dart';
 import 'package:secure_shell_go/services/session_manager.dart';
 import 'package:secure_shell_go/services/settings_store.dart';
 import 'package:secure_shell_go/services/ssh_service.dart';
+import 'package:secure_shell_go/theme.dart';
 
 import 'support/assistant_fakes.dart';
 
@@ -47,12 +49,14 @@ void main() {
     FakeHostList? hosts,
     Future<void> Function()? onOpenSharedHosts,
     VoidCallback? onOpenSettings,
+    ThemeData? theme,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
+        theme: theme,
         home: AssistantChatScreen(
           service: service,
           hostStore: hosts ?? FakeHostList([_shared]),
@@ -70,6 +74,21 @@ void main() {
       expect(service.created, isNotEmpty);
     }
     return service.created.isEmpty ? FakeConversation() : service.created.last;
+  }
+
+  // The app's own theme gives every FilledButton an infinite minimum width;
+  // the composer's Send sits in a Row, where that cannot be laid out.
+  for (final style in UiStyle.values) {
+    testWidgets('the composer lays out its Send button under the '
+        '${style.name} theme', (tester) async {
+      await pump(tester, theme: AppTheme.themeFor(style, Brightness.dark));
+      expect(tester.takeException(), isNull);
+      final send = find.widgetWithText(FilledButton, 'Send');
+      expect(send, findsOneWidget);
+      final box = tester.renderObject<RenderBox>(send);
+      expect(box.hasSize, isTrue);
+      expect(box.size.width, lessThan(400));
+    });
   }
 
   testWidgets('empty chat says what it can do and where it reaches', (

@@ -358,7 +358,8 @@ class TunnelRuntime {
       );
     }
 
-    final credentials = await _support.loadCredentials(host.id);
+    final credentials =
+        signInCredentials(host, await _support.loadCredentials(host.id));
     if (credentials == null) {
       throw TunnelException(
         'No saved credentials for "${host.displayName}". Open it in the host '

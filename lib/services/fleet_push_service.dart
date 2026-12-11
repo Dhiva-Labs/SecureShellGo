@@ -484,7 +484,10 @@ class FleetPushService {
       if (open != null) {
         fs = await open.sftp();
       } else {
-        final creds = await credentialLookup(hostId);
+        final creds = signInCredentials(
+          _hostById[hostId]!,
+          await credentialLookup(hostId),
+        );
         if (creds == null) {
           _failHost(
             progress,

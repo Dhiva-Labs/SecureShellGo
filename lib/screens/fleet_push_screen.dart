@@ -316,16 +316,25 @@ class _FleetPushScreenState extends State<FleetPushScreen> {
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 28),
+            // Push is Expanded for a reason: the app theme gives every
+            // FilledButton an infinite minimum width, which a Row cannot lay
+            // out. Without it this step rendered Back and nothing else.
             Row(
               children: [
                 OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                  ),
                   onPressed: () => setState(() => _step = _Step.setup),
                   child: Text(back),
                 ),
                 const SizedBox(width: 12),
-                FilledButton(
-                  onPressed: _startPush,
-                  child: Text(l10n.fleetPushStart),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _startPush,
+                    icon: const Icon(Icons.upload_file),
+                    label: Text(l10n.fleetPushStart),
+                  ),
                 ),
               ],
             ),

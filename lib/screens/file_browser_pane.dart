@@ -93,6 +93,7 @@ class FileBrowserPane extends StatefulWidget {
     this.sessions,
     this.sessionId,
     this.initialShowHidden = false,
+    this.onHide,
     BookmarkStore? bookmarkStore,
   }) : bookmarkStore = bookmarkStore ?? BookmarkStore.instance;
 
@@ -116,6 +117,11 @@ class FileBrowserPane extends StatefulWidget {
   /// toggle itself stays per-session after that — this only sets where it
   /// starts.
   final bool initialShowHidden;
+
+  /// Puts the browser away so the terminal beside it has the page, from a
+  /// button in its toolbar. Null, where it is not beside the terminal, hides
+  /// the button.
+  final VoidCallback? onHide;
 
   /// Per-host saved paths, for the path bar's star toggle and its bookmarks
   /// sheet. Defaults to the process-wide store — see
@@ -2251,6 +2257,7 @@ class _FileBrowserPaneState extends State<FileBrowserPane>
               onSearch: _toolkit.canSearch
                   ? () => unawaited(_openSearch())
                   : null,
+              onHide: widget.onHide,
             ),
           if (_operationsInFlight > 0 || _opening != null)
             const LinearProgressIndicator(minHeight: 2)
@@ -2265,6 +2272,9 @@ class _FileBrowserPaneState extends State<FileBrowserPane>
       floatingActionButton: _selecting
           ? null
           : FloatingActionButton.extended(
+              // No hero: every open session has a browser of its own, and two
+              // buttons sharing the default tag assert when a page is pushed.
+              heroTag: null,
               onPressed: () => unawaited(
                 pending != null ? _uploadShared(pending) : _pickAndUpload(),
               ),
@@ -3603,6 +3613,7 @@ class _BrowserActions extends StatelessWidget {
     required this.onUpload,
     this.onUploadFolder,
     this.onSearch,
+    this.onHide,
   });
 
   final bool showHidden;
@@ -3621,8 +3632,31 @@ class _BrowserActions extends StatelessWidget {
   /// Search on the server from here; null where the server has no `find`.
   final VoidCallback? onSearch;
 
+  /// See [FileBrowserPane.onHide].
+  final VoidCallback? onHide;
+
+  /// The width the row needs for the hide button as well: every button at a
+  /// touch target's 48dp, and enough of the label for its icon. Narrower, the
+  /// button is left out rather than push the others off the edge; the app
+  /// bar can hide the files too.
+  double get _widthWithHide {
+    final buttons =
+        4 + (onSearch == null ? 0 : 1) + (onUploadFolder == null ? 0 : 1);
+    return 4 + 48.0 * buttons + 56;
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (onHide == null) return _row(context, hide: false);
+    return LayoutBuilder(
+      builder: (context, constraints) => _row(
+        context,
+        hide: constraints.maxWidth >= _widthWithHide,
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, {required bool hide}) {
     return SizedBox(
       height: 48,
       child: Row(
@@ -3678,6 +3712,12 @@ class _BrowserActions extends StatelessWidget {
             icon: const Icon(Icons.refresh, size: 20),
             onPressed: onRefresh,
           ),
+          if (hide)
+            IconButton(
+              tooltip: context.l10n.filesHideBrowser,
+              icon: const Icon(Icons.close, size: 20),
+              onPressed: onHide,
+            ),
         ],
       ),
     );

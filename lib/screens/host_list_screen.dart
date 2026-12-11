@@ -91,6 +91,7 @@ class HostListScreen extends StatefulWidget {
     this.assistant,
     this.controllerTokens,
     this.fleetPushRegistry,
+    this.deviceStorage,
   });
 
   final HostStore hostStore;
@@ -163,6 +164,10 @@ class HostListScreen extends StatefulWidget {
   /// unobserved once its screen is popped.
   final FleetPushRunRegistry? fleetPushRegistry;
 
+  /// Where a host's "Upload files…" picks the files from. Test seam;
+  /// production picks the platform default.
+  final DeviceStorage? deviceStorage;
+
   @override
   State<HostListScreen> createState() => _HostListScreenState();
 }
@@ -173,6 +178,19 @@ class _HostListScreenState extends State<HostListScreen> {
   /// The host currently being connected to, so only its tile shows a
   /// loading state while the rest of the list stays interactive.
   String? _connectingHostId;
+
+  /// Set for the whole of a group's "Connect all", so a tap on a host, or a
+  /// second "Connect all", is ignored between one host's dial and the next.
+  bool _connectingAll = false;
+
+  /// Which host a "Connect all" is dialling now, for the strip above the
+  /// list. The row spinner alone is not enough: a collapsed group has no
+  /// rows on screen, and each host can take the whole connect timeout.
+  ({Host host, int current, int total})? _connectAllProgress;
+
+  /// Set by the strip's Cancel. The run stops before its next host; the one
+  /// already dialling cannot be called back, so it is left to finish.
+  bool _connectAllCancelled = false;
 
   /// Set when the known-hosts store failed its integrity check on load and
   /// was dropped. Re-prompting for every host with no explanation would look
@@ -201,6 +219,8 @@ class _HostListScreenState extends State<HostListScreen> {
 
   late final ShareIntake _shareIntake = widget.shareIntake ?? ShareIntake();
   late final SnippetStore _snippetStore = widget.snippetStore ?? SnippetStore();
+  late final DeviceStorage _deviceStorage =
+      widget.deviceStorage ?? createDefaultDeviceStorage();
 
   /// So a second `shareAvailable` — or a cold-start share the warm listener
   /// also hears — cannot stack two pickers for the same files.
@@ -377,8 +397,9 @@ class _HostListScreenState extends State<HostListScreen> {
   Future<void> _connect(
     Host host, {
     SessionView view = SessionView.terminal,
+    List<PickedLocalFile> uploads = const [],
   }) async {
-    if (_connectingHostId != null) return;
+    if (_connectingHostId != null || _connectingAll) return;
 
     // A second session to the same machine is a legitimate thing to want — a
     // build in one shell and a tail in another is the ordinary case — but it
@@ -398,23 +419,51 @@ class _HostListScreenState extends State<HostListScreen> {
       }
     }
 
-    setState(() => _connectingHostId = host.id);
-
-    final credentials = await widget.credentialStore.load(host.id);
-    if (!mounted) return;
-
-    if (credentials == null) {
-      setState(() => _connectingHostId = null);
-      await _showConnectError(
-        context.l10n.hostListNoCredentials,
-        details: context.l10n.hostListNoCredentialsDetails,
-        onEdit: () => _editHost(host),
-      );
-      return;
+    switch (await _dial(host)) {
+      case _Abandoned():
+        return;
+      case _Connected(:final connection):
+        // From here the connection belongs to the session manager, which
+        // closes it when the user closes that session — not when this route,
+        // or the sessions screen, goes away.
+        widget.sessions.open(connection, initialView: view, uploads: uploads);
+        await _showSessions();
+      case _Failed(:final message, :final details, :final retryable):
+        await _showConnectError(
+          message,
+          details: details,
+          onRetry: retryable
+              ? () => unawaited(_connect(host, view: view, uploads: uploads))
+              : null,
+          onEdit: () => _editHost(host),
+        );
     }
+  }
 
-    final login = LoginDialogs(this);
+  /// Signs in to [host] as a tap on it does — its saved credentials, the
+  /// host-key dialog, any login prompts and banners — with its row showing
+  /// the spinner meanwhile, and stamps it as last connected on success.
+  ///
+  /// Shared by [_connect] and [_connectAll], which differ only in what they
+  /// do with the result: one host's failure is a dialog for one, and a line
+  /// in a summary for the other.
+  Future<_DialOutcome> _dial(Host host) async {
+    setState(() => _connectingHostId = host.id);
     try {
+      final credentials = signInCredentials(
+        host,
+        await widget.credentialStore.load(host.id),
+      );
+      if (!mounted) return const _Abandoned();
+      if (credentials == null) {
+        return _Failed(
+          context.l10n.hostListNoCredentials,
+          details: context.l10n.hostListNoCredentialsDetails,
+          retryable: false,
+        );
+      }
+
+      final login = LoginDialogs(this);
       final connection = await widget.sshService.connect(
         host: host,
         credentials: credentials,
@@ -428,12 +477,12 @@ class _HostListScreenState extends State<HostListScreen> {
 
       if (!mounted) {
         connection.close();
-        return;
+        return const _Abandoned();
       }
       await login.showUnseenBanners();
       if (!mounted) {
         connection.close();
-        return;
+        return const _Abandoned();
       }
 
       // The handshake (and any host-key prompt) succeeded, so this is a real
@@ -449,32 +498,182 @@ class _HostListScreenState extends State<HostListScreen> {
             .modify(host.id, (h) => h.copyWith(lastConnectedAt: stamp))
             .catchError((Object _) {}),
       );
-
-      setState(() => _connectingHostId = null);
-      // From here the connection belongs to the session manager, which closes
-      // it when the user closes that session — not when this route, or the
-      // sessions screen, goes away.
-      widget.sessions.open(connection, initialView: view);
-      await _showSessions();
+      return _Connected(connection);
     } on SshConnectionException catch (e) {
-      if (!mounted) return;
-      setState(() => _connectingHostId = null);
-      await _showConnectError(
+      if (!mounted) return const _Abandoned();
+      return _Failed(
         e.message,
         details: e.details,
-        onRetry: () => unawaited(_connect(host, view: view)),
-        onEdit: () => _editHost(host),
+        // A key turned down on a jump host on the way comes back wrapped as
+        // that hop's failure, but it was still the user's own choice.
+        hostKeyRejected: e is HostKeyRejectedException ||
+            (e is JumpHostException && e.phase == JumpHostPhase.hostKey),
       );
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _connectingHostId = null);
-      await _showConnectError(
+      if (!mounted) return const _Abandoned();
+      return _Failed(
         context.l10n.hostConnectUnexpectedError,
         details: e.toString(),
-        onRetry: () => unawaited(_connect(host, view: view)),
-        onEdit: () => _editHost(host),
       );
+    } finally {
+      if (mounted) setState(() => _connectingHostId = null);
     }
+  }
+
+  /// A group's "Connect all": a session on every host in [section] that has
+  /// none yet, signed in to one at a time, so no host's key or password
+  /// prompt ever lands on top of another's. A host that fails is noted and
+  /// passed over; one whose key the user turned down was their own choice,
+  /// so it is passed over without being reported.
+  ///
+  /// A cancel ends the run early but otherwise as usual: what did connect
+  /// stays connected, and only hosts that were tried and failed are named.
+  Future<void> _connectAll(HostSection section) async {
+    if (_connectingHostId != null || _connectingAll) return;
+    // Counted up front so the strip can say "2 of 5" of the hosts this run
+    // will actually dial, not of the whole group.
+    final pending = [
+      for (final host in section.hosts)
+        if (widget.sessions.liveForHost(host.id).isEmpty) host,
+    ];
+    setState(() {
+      _connectingAll = true;
+      _connectAllCancelled = false;
+    });
+    final failures = <(Host, _Failed)>[];
+    var opened = false;
+    try {
+      for (final (index, host) in pending.indexed) {
+        if (_connectAllCancelled) break;
+        // The sessions screen stays reachable meanwhile, so a host can have
+        // been opened from there since the list was counted.
+        if (widget.sessions.liveForHost(host.id).isNotEmpty) continue;
+        setState(
+          () => _connectAllProgress = (
+            host: host,
+            current: index + 1,
+            total: pending.length,
+          ),
+        );
+        switch (await _dial(host)) {
+          case _Abandoned():
+            return;
+          case _Connected(:final connection):
+            // The first one opened comes to the front and the rest queue
+            // behind it, rather than each new tab taking over in turn.
+            widget.sessions.open(connection, activate: !opened);
+            opened = true;
+          case _Failed(hostKeyRejected: true):
+            // Turned down by the user, so nothing to report back to them.
+            break;
+          case final _Failed failure:
+            failures.add((host, failure));
+        }
+      }
+    } finally {
+      // Cleared before the summary below, so it never opens over a strip
+      // still saying a host is connecting.
+      _connectingAll = false;
+      _connectAllProgress = null;
+      _connectAllCancelled = false;
+      if (mounted) setState(() {});
+    }
+
+    if (!mounted) return;
+    if (failures.isNotEmpty) await _showConnectAllFailures(failures);
+    if (!mounted) return;
+    final anyOpen = section.hosts
+        .any((host) => widget.sessions.liveForHost(host.id).isNotEmpty);
+    if (anyOpen) await _showSessions();
+  }
+
+  /// The one report at the end of a "Connect all": each host that did not
+  /// connect, and why — with the same detail the one-host error dialog
+  /// gives, which for an unexpected error is the only real reason there is.
+  Future<void> _showConnectAllFailures(List<(Host, _Failed)> failures) {
+    return showDialog<void>(
+      context: context,
+      builder: (context) {
+        final theme = Theme.of(context);
+        return AlertDialog(
+          icon: Icon(Icons.error_outline, color: theme.colorScheme.error),
+          title: Text(context.l10n.hostListConnectAllFailed(failures.length)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (host, failure) in failures)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          host.displayName,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        Text(
+                          failure.message,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            height: 1.35,
+                          ),
+                        ),
+                        if (failure.details case final details?) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            details,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontFamily: AppTheme.monoFontFamily,
+                              fontFamilyFallback:
+                                  AppTheme.monoFontFamilyFallback,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(MaterialLocalizations.of(context).okButtonLabel),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// A host's "Upload files…": the files are picked first, then the host's
+  /// file browser opens holding them, and the folder they go to is chosen
+  /// there. A host already open gets them in the session it has — adding
+  /// to what is there is the obvious meaning, so nothing is asked.
+  Future<void> _uploadFiles(Host host) async {
+    if (_connectingHostId != null || _connectingAll) return;
+    final List<PickedLocalFile> files;
+    try {
+      files = await _deviceStorage.pickFiles();
+    } on DeviceStorageException catch (e) {
+      if (mounted) showReplacingSnack(context, e.message);
+      return;
+    }
+    if (!mounted || files.isEmpty) return;
+
+    final live = widget.sessions.liveForHost(host.id);
+    if (live.isEmpty) {
+      await _connect(host, view: SessionView.files, uploads: files);
+      return;
+    }
+    final session = live.first;
+    session.controller.requestUpload(files);
+    widget.sessions.select(session.id);
+    widget.sessions.showView(session.id, SessionView.files);
+    await _showSessions();
   }
 
   /// Asks what "connect" means when this host is already open.
@@ -611,6 +810,12 @@ class _HostListScreenState extends State<HostListScreen> {
         title: l10n.hostListActionBrowseFiles,
         subtitle: l10n.hostListActionBrowseFilesSubtitle,
         run: () => _connect(host, view: SessionView.files),
+      ),
+      _HostAction(
+        icon: Icons.upload_file,
+        title: l10n.hostListActionUploadFiles,
+        subtitle: l10n.hostListActionUploadFilesSubtitle,
+        run: () => unawaited(_uploadFiles(host)),
       ),
       if (widget.controllerTokens != null)
         _HostAction(
@@ -794,14 +999,21 @@ class _HostListScreenState extends State<HostListScreen> {
     final selected =
         hosts.where((h) => _selectedHostIds.contains(h.id)).toList();
     if (selected.isEmpty) return;
+    await _openFleetPushFor(selected);
+  }
 
+  /// The fan-out push to [hosts] — the checked ones, or a group's from its
+  /// own menu.
+  Future<void> _openFleetPushFor(List<Host> hosts) async {
+    if (hosts.isEmpty) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => FleetPushScreen(
-          hosts: selected,
+          hosts: hosts,
           sessions: widget.sessions,
           credentialStore: widget.credentialStore,
           sshService: widget.sshService,
+          deviceStorage: widget.deviceStorage,
           registry: widget.fleetPushRegistry,
         ),
       ),
@@ -1428,6 +1640,17 @@ class _HostListScreenState extends State<HostListScreen> {
                       onDismiss: () => setState(() => _trustStoreReset = false),
                       keyringLocked: widget.knownHosts.keyUnavailable,
                     ),
+                  // Above the sessions bar rather than below it, so the
+                  // first host to connect does not push it down mid-run.
+                  if (_connectAllProgress case final progress?)
+                    _ConnectAllProgressBar(
+                      host: progress.host.displayName,
+                      current: progress.current,
+                      total: progress.total,
+                      onCancel: _connectAllCancelled
+                          ? null
+                          : () => setState(() => _connectAllCancelled = true),
+                    ),
                   // Leaving the sessions screen keeps the connections up,
                   // which is what makes opening a second server possible —
                   // and would be an invisible state if this bar did not say
@@ -1602,6 +1825,10 @@ class _HostListScreenState extends State<HostListScreen> {
                     onRunCommandInGroup: (section) => unawaited(
                       _openFleetRun({for (final h in section.hosts) h.id}),
                     ),
+                    onConnectAllInGroup: (section) =>
+                        unawaited(_connectAll(section)),
+                    onPushFilesToGroup: (section) =>
+                        unawaited(_openFleetPushFor([...section.hosts])),
                   ),
                   textScale: textScale,
                 ),
@@ -1652,6 +1879,43 @@ class _GroupPickOption extends StatelessWidget {
 
 /// What "connect" should mean when the host is already open.
 enum _ExistingSession { switchToIt, openAnother }
+
+/// How one [_HostListScreenState._dial] ended.
+sealed class _DialOutcome {
+  const _DialOutcome();
+}
+
+/// Signed in. The connection is the caller's to hand to the session manager.
+final class _Connected extends _DialOutcome {
+  const _Connected(this.connection);
+
+  final SshConnection connection;
+}
+
+/// Did not connect, worded for the error dialog.
+final class _Failed extends _DialOutcome {
+  const _Failed(
+    this.message, {
+    this.details,
+    this.retryable = true,
+    this.hostKeyRejected = false,
+  });
+
+  final String message;
+  final String? details;
+
+  /// False when trying again would fail the same way: there is nothing
+  /// saved to sign in with.
+  final bool retryable;
+
+  /// The user turned down the server's key.
+  final bool hostKeyRejected;
+}
+
+/// The screen went away part-way, so there is nobody left to tell.
+final class _Abandoned extends _DialOutcome {
+  const _Abandoned();
+}
 
 /// The overflow menu's one entry today (FEATURE 3). An enum rather than a
 /// bare callback so `PopupMenuButton`'s `onSelected` stays a plain switch —
@@ -1728,6 +1992,81 @@ class _OpenSessionsBar extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// What a group's "Connect all" is doing, and the way to stop it.
+class _ConnectAllProgressBar extends StatelessWidget {
+  const _ConnectAllProgressBar({
+    required this.host,
+    required this.current,
+    required this.total,
+    required this.onCancel,
+  });
+
+  final String host;
+  final int current;
+  final int total;
+
+  /// Null once cancel has been asked for: the host already dialling still
+  /// has to finish, and a button that looked live meanwhile would invite
+  /// pressing it again.
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.primary.withValues(alpha: 0.12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.lan_outlined,
+                  size: 18,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  // Read out as it changes, since a screen reader user has
+                  // no spinner to watch either.
+                  child: Semantics(
+                    liveRegion: true,
+                    // Wraps rather than ellipsizes: the count comes last in
+                    // most languages, so a long target or large text would
+                    // otherwise cut the "2 of 5" first.
+                    child: Text(
+                      context.l10n.hostListConnectAllProgress(
+                        host,
+                        current,
+                        total,
+                      ),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: onCancel,
+                  child: Text(
+                    MaterialLocalizations.of(context).cancelButtonLabel,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Indeterminate: a host can sit at one place for the whole connect
+          // timeout, and the count is already in the text.
+          const LinearProgressIndicator(minHeight: 2),
+        ],
       ),
     );
   }
