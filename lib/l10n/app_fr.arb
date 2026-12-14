@@ -561,7 +561,7 @@
   "connectionSecurityHostKey": "Clé d'hôte",
   "connectionSecurityFingerprint": "Empreinte",
   "connectionSecurityExplainPostQuantum": "Cet échange de clés protège le trafic enregistré aujourd'hui contre un déchiffrement ultérieur par un ordinateur quantique. Les clés de connexion restent classiques.",
-  "connectionSecurityExplainClassic": "Ce serveur ne propose pas d'échange de clés post-quantique. Le mettre à jour vers OpenSSH 9.9 ou une version ultérieure active mlkem768x25519-sha256.",
+  "connectionSecurityExplainClassic": "Ce serveur ne propose pas d'échange de clés post-quantique. OpenSSH 8.5 ou ultérieur en propose un (sntrup761x25519 ou mlkem768x25519), si la configuration du serveur le permet.",
   "connectionSecurityClose": "Fermer",
   "sessionUploadClosed": "La session s’est fermée pendant le choix des fichiers. Reconnectez-vous, puis envoyez-les à nouveau.",
   "sessionFindInTerminal": "Rechercher dans le terminal",

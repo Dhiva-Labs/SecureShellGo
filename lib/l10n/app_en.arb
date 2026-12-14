@@ -2873,7 +2873,7 @@
   "@connectionSecurityExplainPostQuantum": {
     "description": "Connection security dialog: explainer when the session is post-quantum."
   },
-  "connectionSecurityExplainClassic": "This server doesn't offer a post-quantum key exchange. Updating it to OpenSSH 9.9 or later enables mlkem768x25519-sha256.",
+  "connectionSecurityExplainClassic": "This server doesn't offer a post-quantum key exchange. OpenSSH 8.5 or later offers one (sntrup761x25519 or mlkem768x25519), if the server's settings allow it.",
   "@connectionSecurityExplainClassic": {
     "description": "Connection security dialog: explainer when the server offers no post-quantum key exchange."
   },

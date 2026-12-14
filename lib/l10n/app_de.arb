@@ -561,7 +561,7 @@
   "connectionSecurityHostKey": "Host-Schlüssel",
   "connectionSecurityFingerprint": "Fingerabdruck",
   "connectionSecurityExplainPostQuantum": "Dieser Schlüsselaustausch schützt heute aufgezeichneten Verkehr davor, später von einem Quantencomputer entschlüsselt zu werden. Anmeldeschlüssel sind weiterhin klassisch.",
-  "connectionSecurityExplainClassic": "Dieser Server bietet keinen Post-Quanten-Schlüsselaustausch an. Ein Update auf OpenSSH 9.9 oder neuer aktiviert mlkem768x25519-sha256.",
+  "connectionSecurityExplainClassic": "Dieser Server bietet keinen Post-Quanten-Schlüsselaustausch an. OpenSSH 8.5 oder neuer bietet einen an (sntrup761x25519 oder mlkem768x25519), sofern die Servereinstellungen es erlauben.",
   "connectionSecurityClose": "Schließen",
   "sessionUploadClosed": "Die Sitzung wurde beendet, während die Dateien ausgewählt wurden. Verbinden Sie sich erneut und laden Sie sie dann noch einmal hoch.",
   "sessionFindInTerminal": "Im Terminal suchen",

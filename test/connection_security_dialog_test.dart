@@ -78,7 +78,7 @@ void main() {
       expect(find.text('Not post-quantum'), findsOneWidget);
       final icon = tester.widget<Icon>(find.byIcon(Icons.shield_outlined));
       expect(icon.color, scheme.tertiary);
-      expect(find.textContaining('OpenSSH 9.9'), findsOneWidget);
+      expect(find.textContaining('OpenSSH 8.5'), findsOneWidget);
       expect(find.textContaining('Legacy algorithms'), findsNothing);
       expect(tester.takeException(), isNull);
     });

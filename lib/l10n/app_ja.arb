@@ -561,7 +561,7 @@
   "connectionSecurityHostKey": "ホスト鍵",
   "connectionSecurityFingerprint": "フィンガープリント",
   "connectionSecurityExplainPostQuantum": "この鍵交換は、今日記録された通信が将来量子コンピューターで復号されることから保護します。ログイン用の鍵は従来方式のままです。",
-  "connectionSecurityExplainClassic": "このサーバーは耐量子鍵交換に対応していません。OpenSSH 9.9 以降に更新すると mlkem768x25519-sha256 が有効になります。",
+  "connectionSecurityExplainClassic": "このサーバーは耐量子鍵交換に対応していません。OpenSSH 8.5 以降はサーバー設定で許可されていれば対応しています（sntrup761x25519 または mlkem768x25519）。",
   "connectionSecurityClose": "閉じる",
   "sessionUploadClosed": "ファイルの選択中にセッションが閉じられました。再接続してから、もう一度アップロードしてください。",
   "sessionFindInTerminal": "ターミナル内を検索",

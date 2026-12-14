@@ -561,7 +561,7 @@
   "connectionSecurityHostKey": "Clave del host",
   "connectionSecurityFingerprint": "Huella digital",
   "connectionSecurityExplainPostQuantum": "Este intercambio de claves protege el tráfico grabado hoy frente a su descifrado posterior por un ordenador cuántico. Las claves de inicio de sesión siguen siendo clásicas.",
-  "connectionSecurityExplainClassic": "Este servidor no ofrece un intercambio de claves poscuántico. Actualizarlo a OpenSSH 9.9 o posterior habilita mlkem768x25519-sha256.",
+  "connectionSecurityExplainClassic": "Este servidor no ofrece un intercambio de claves poscuántico. OpenSSH 8.5 o posterior ofrece uno (sntrup761x25519 o mlkem768x25519), si la configuración del servidor lo permite.",
   "connectionSecurityClose": "Cerrar",
   "sessionUploadClosed": "La sesión se cerró mientras se elegían los archivos. Vuelve a conectarte y súbelos de nuevo.",
   "sessionFindInTerminal": "Buscar en la terminal",

@@ -561,7 +561,7 @@
   "connectionSecurityHostKey": "主机密钥",
   "connectionSecurityFingerprint": "指纹",
   "connectionSecurityExplainPostQuantum": "此密钥交换可防止今天记录的流量将来被量子计算机解密。登录密钥仍是传统算法。",
-  "connectionSecurityExplainClassic": "此服务器不提供后量子密钥交换。将其更新到 OpenSSH 9.9 或更高版本即可启用 mlkem768x25519-sha256。",
+  "connectionSecurityExplainClassic": "此服务器不提供后量子密钥交换。OpenSSH 8.5 或更高版本在服务器设置允许时会提供（sntrup761x25519 或 mlkem768x25519）。",
   "connectionSecurityClose": "关闭",
   "sessionUploadClosed": "选择文件时会话已关闭。请重新连接，然后再次上传。",
   "sessionFindInTerminal": "在终端中查找",

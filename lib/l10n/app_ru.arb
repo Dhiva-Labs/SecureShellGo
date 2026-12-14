@@ -561,7 +561,7 @@
   "connectionSecurityHostKey": "Ключ хоста",
   "connectionSecurityFingerprint": "Отпечаток",
   "connectionSecurityExplainPostQuantum": "Этот обмен ключами защищает записанный сегодня трафик от расшифровки в будущем на квантовом компьютере. Ключи для входа остаются классическими.",
-  "connectionSecurityExplainClassic": "Этот сервер не поддерживает постквантовый обмен ключами. Обновление до OpenSSH 9.9 или новее включает mlkem768x25519-sha256.",
+  "connectionSecurityExplainClassic": "Этот сервер не поддерживает постквантовый обмен ключами. OpenSSH 8.5 и новее поддерживает его (sntrup761x25519 или mlkem768x25519), если это разрешено настройками сервера.",
   "connectionSecurityClose": "Закрыть",
   "sessionUploadClosed": "Сеанс закрылся, пока выбирались файлы. Переподключитесь и загрузите их снова.",
   "sessionFindInTerminal": "Найти в терминале",
