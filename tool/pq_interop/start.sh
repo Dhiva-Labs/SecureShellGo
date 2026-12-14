@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# Starts three throwaway OpenSSH servers on 127.0.0.1 for the post-quantum
+# Starts six throwaway OpenSSH servers on 127.0.0.1 for the post-quantum
 # key exchange interop test (test/pq/interop_test.dart). Each is an sshd run
 # as you (no root), key login only, logging at DEBUG3:
 #
 #   22331  KexAlgorithms mlkem768x25519-sha256 only
 #   22332  KexAlgorithms curve25519-sha256 only
 #   22333  mlkem768x25519-sha256 only, RekeyLimit 1M (rekeys mid-transfer)
+#   22334  KexAlgorithms sntrup761x25519-sha512 only
+#   22335  sntrup761x25519-sha512 only, RekeyLimit 1M
+#   22336  KexAlgorithms sntrup761x25519-sha512@openssh.com only (the name
+#          OpenSSH 8.5-9.8 offer)
 #
 # State (configs, host key, logs, pid files, a test blob) goes to
 # $SSGO_PQ_STATE, default /tmp/ssgo-pq-interop. Stop them with stop.sh.
-# Needs OpenSSH 9.9 or later (mlkem768x25519-sha256).
+# Needs OpenSSH 9.9 or later (mlkem768x25519-sha256, and the bare
+# sntrup761x25519-sha512 name).
 set -euo pipefail
 STATE="${SSGO_PQ_STATE:-/tmp/ssgo-pq-interop}"
 AUTH_KEYS="${SSGO_PQ_AUTHORIZED_KEYS:-$HOME/ssgo-demo/lab/authorized_keys}"
@@ -53,4 +58,7 @@ CFG
 start 22331 mlkem768x25519-sha256 ''
 start 22332 curve25519-sha256 ''
 start 22333 mlkem768x25519-sha256 'RekeyLimit 1M'
+start 22334 sntrup761x25519-sha512 ''
+start 22335 sntrup761x25519-sha512 'RekeyLimit 1M'
+start 22336 sntrup761x25519-sha512@openssh.com ''
 echo "state in $STATE"

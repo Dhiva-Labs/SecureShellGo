@@ -7,6 +7,7 @@ import 'package:dartssh2/src/hostkey/hostkey_ecdsa.dart';
 import 'package:dartssh2/src/hostkey/hostkey_rsa.dart';
 import 'package:dartssh2/src/kex/kex_dh.dart';
 import 'package:dartssh2/src/kex/kex_mlkem768x25519.dart';
+import 'package:dartssh2/src/kex/kex_sntrup761x25519.dart';
 import 'package:dartssh2/src/kex/kex_nist.dart';
 import 'package:dartssh2/src/kex/kex_x25519.dart';
 import 'package:dartssh2/src/message/msg_debug.dart';
@@ -349,7 +350,8 @@ class SSHTransport {
   ///
   /// [SSHKexType.isPostQuantum] tells whether the session keys resist a
   /// quantum adversary, for example to show the connection as post-quantum
-  /// when this is [SSHKexType.mlkem768x25519]. (SecureShell Go.)
+  /// when this is [SSHKexType.mlkem768x25519] or one of the sntrup761x25519
+  /// names. (SecureShell Go.)
   SSHKexType? get negotiatedKex => _negotiatedKex;
   SSHKexType? _negotiatedKex;
 
@@ -1497,9 +1499,10 @@ class SSHTransport {
       message = SSH_Message_KexDH_Init(e: kex.e);
     } else if (kex is SSHKexECDH) {
       message = SSH_Message_KexECDH_Init(kex.publicKey);
-    } else if (kex is SSHKexMlKem768X25519) {
+    } else if (kex is SSHKexHybrid) {
       // SSH_MSG_KEX_HYBRID_INIT shares number 30 and the single-string
-      // layout with SSH_MSG_KEX_ECDH_INIT; the string is C_INIT.
+      // layout with SSH_MSG_KEX_ECDH_INIT; the string is C_INIT (for
+      // mlkem768x25519 and sntrup761x25519 alike).
       message = SSH_Message_KexECDH_Init(kex.clientInit);
     } else {
       throw StateError('No key exchange algorithm negotiated');
@@ -1801,6 +1804,19 @@ class SSHTransport {
         }
         _kex = SSHKexMlKem768X25519();
         break;
+      // sntrup761 key generation (two constant-time polynomial inversions)
+      // is heavier, about 18 ms AOT and 22 ms JIT on a desktop CPU (more on
+      // phones), once per exchange; also kept on this isolate. See
+      // README.SSGO.md.
+      case SSHKexType.sntrup761x25519:
+      case SSHKexType.sntrup761x25519OpenSSH:
+        if (isServer) {
+          throw UnsupportedError(
+            '${_kexType!.name} is implemented for the client side only',
+          );
+        }
+        _kex = SSHKexSntrup761X25519(name: _kexType!.name);
+        break;
       // Elliptic curve key generation is a single fixed-size scalar multiply,
       // well under a millisecond. Spawning an isolate for it costs several
       // times more than the work it offloads, and the server is timing our
@@ -1889,9 +1905,9 @@ class SSHTransport {
       serverKexKey = message.ecdhPublicKey;
       clientKexKey = kex.publicKey;
       sharedSecret = kex.computeSecret(message.ecdhPublicKey);
-    } else if (kex is SSHKexMlKem768X25519) {
+    } else if (kex is SSHKexHybrid) {
       // SSH_MSG_KEX_HYBRID_REPLY has the ECDH_REPLY layout; its middle
-      // string is S_REPLY = ML-KEM ciphertext || server X25519 key.
+      // string is S_REPLY = KEM ciphertext || server X25519 key.
       final message = SSH_Message_KexECDH_Reply.decode(payload);
       printTrace?.call('<- $socket: $message');
       hostkey = message.hostPublicKey;

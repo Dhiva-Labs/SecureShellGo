@@ -1,7 +1,8 @@
-// mlkem768x25519-sha256 in the vendored dartssh2 (third_party/dartssh2):
-// the shared secret K, its string encoding, the default algorithm order,
-// and a connection aborting on a malformed server reply. Live interop with
-// OpenSSH is in interop_test.dart.
+// The post-quantum hybrid exchanges in the vendored dartssh2
+// (third_party/dartssh2), mlkem768x25519-sha256 and sntrup761x25519-sha512
+// (with its @openssh.com name): the shared secret K, its string encoding, the
+// default algorithm order, and a connection aborting on a malformed server
+// reply. Live interop with OpenSSH is in interop_test.dart.
 
 // ignore_for_file: implementation_imports
 
@@ -11,8 +12,10 @@ import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:dartssh2/src/kex/kex_mlkem768x25519.dart';
+import 'package:dartssh2/src/kex/kex_sntrup761x25519.dart';
 import 'package:dartssh2/src/kex/kex_x25519.dart';
 import 'package:dartssh2/src/kex/mlkem768.dart';
+import 'package:dartssh2/src/kex/sntrup761.dart';
 import 'package:dartssh2/src/ssh_kex_utils.dart';
 import 'package:dartssh2/src/ssh_message.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +47,34 @@ Uint8List _x25519Base(Uint8List scalar) {
   return out;
 }
 
+Uint8List _sha512(List<Uint8List> parts) {
+  final d = SHA512Digest();
+  for (final p in parts) {
+    d.update(p, 0, p.length);
+  }
+  final out = Uint8List(64);
+  d.doFinal(out, 0);
+  return out;
+}
+
+/// A deterministic byte source: SHA-256 counter-mode stream from [tag].
+Sntrup761RandomBytes _bytes(int tag) {
+  var counter = 0;
+  return (n) {
+    final out = BytesBuilder();
+    while (out.length < n) {
+      out.add(_sha256([_seed(tag), _seed(counter++)]));
+    }
+    return Uint8List.fromList(out.takeBytes().sublist(0, n));
+  };
+}
+
+/// A fixed sntrup761x25519 client exchange.
+SSHKexSntrup761X25519 _fixedSntrupClient() => SSHKexSntrup761X25519.fromParts(
+  Sntrup761.keyGenWith(_bytes(11)),
+  SSHKexX25519.fromPrivateKey(_seed(3)),
+);
+
 /// A fixed client exchange: ML-KEM key pair from fixed seeds and a fixed
 /// X25519 private key.
 SSHKexMlKem768X25519 _fixedClient() => SSHKexMlKem768X25519.fromParts(
@@ -60,10 +91,15 @@ void main() {
       expect(SSHKexType.x25519Rfc.isPostQuantum, isFalse);
     });
 
-    test('is first in the default kex list, classic ones unchanged after', () {
+    test('is first in the default kex list, then both sntrup761x25519 '
+        'names, classic ones unchanged after', () {
       const defaults = SSHAlgorithms();
-      expect(defaults.kex.first, SSHKexType.mlkem768x25519);
-      expect(defaults.kex.skip(1).toList(), [
+      expect(defaults.kex.take(3).toList(), [
+        SSHKexType.mlkem768x25519,
+        SSHKexType.sntrup761x25519,
+        SSHKexType.sntrup761x25519OpenSSH,
+      ]);
+      expect(defaults.kex.skip(3).toList(), [
         SSHKexType.x25519Rfc,
         SSHKexType.x25519,
         SSHKexType.nistp521,
@@ -145,6 +181,103 @@ void main() {
             (e) => e.message,
             'message',
             contains('all-zero'),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('SSHKexType.sntrup761x25519', () {
+    test('both names, SHA-512 and the post-quantum flag', () {
+      expect(SSHKexType.sntrup761x25519.name, 'sntrup761x25519-sha512');
+      expect(
+        SSHKexType.sntrup761x25519OpenSSH.name,
+        'sntrup761x25519-sha512@openssh.com',
+      );
+      for (final t in [
+        SSHKexType.sntrup761x25519,
+        SSHKexType.sntrup761x25519OpenSSH,
+      ]) {
+        expect(t.createDigest(), isA<SHA512Digest>());
+        expect(t.isPostQuantum, isTrue);
+        expect(t.isGroupExchange, isFalse);
+      }
+    });
+  });
+
+  group('SSHKexSntrup761X25519', () {
+    test('C_INIT is sntrup761 pk || X25519 public key, 1190 bytes', () {
+      final pair = Sntrup761.keyGenWith(_bytes(11));
+      final kex = _fixedSntrupClient();
+      expect(kex.clientInit, hasLength(1190));
+      expect(kex.clientInit.sublist(0, 1158), pair.publicKey);
+      expect(kex.clientInit.sublist(1158), _x25519Base(_seed(3)));
+    });
+
+    test('K = SHA-512(sntrup761 secret || raw 32-byte X25519 secret), 64 '
+        'bytes, including an X25519 secret with a leading zero byte', () {
+      final kex = _fixedSntrupClient();
+      final pk = kex.clientInit.sublist(0, 1158);
+      final clientX = kex.clientInit.sublist(1158);
+
+      late Uint8List serverPriv;
+      late Uint8List rawX;
+      for (var tag = 100; tag < 100000; tag++) {
+        serverPriv = _seed(tag);
+        rawX = _x25519(serverPriv, clientX);
+        if (rawX[0] == 0) break;
+      }
+      expect(rawX[0], 0, reason: 'no leading-zero secret found');
+
+      final (kemSecret, ct) = Sntrup761.encapsulateWith(pk, _bytes(12));
+      final reply = Uint8List.fromList([...ct, ..._x25519Base(serverPriv)]);
+      final k = kex.computeSharedSecret(reply);
+      expect(k, hasLength(64));
+      expect(k, _sha512([kemSecret, rawX]));
+    });
+
+    for (final length in [1070, 1072, 1039, 0]) {
+      test('rejects a $length-byte S_REPLY', () {
+        expect(
+          () => _fixedSntrupClient().computeSharedSecret(Uint8List(length)),
+          throwsA(
+            isA<SSHHandshakeError>().having(
+              (e) => e.message,
+              'message',
+              contains('$length bytes, expected 1071'),
+            ),
+          ),
+        );
+      });
+    }
+
+    test('rejects an all-zero X25519 shared secret', () {
+      final reply = Uint8List(1071)..fillRange(0, 1039, 0x5a);
+      expect(
+        () => _fixedSntrupClient().computeSharedSecret(reply),
+        throwsA(
+          isA<SSHHandshakeError>().having(
+            (e) => e.message,
+            'message',
+            contains('all-zero'),
+          ),
+        ),
+      );
+    });
+
+    test('names the negotiated alias in its errors', () {
+      final kex = SSHKexSntrup761X25519.fromParts(
+        Sntrup761.keyGenWith(_bytes(11)),
+        SSHKexX25519.fromPrivateKey(_seed(3)),
+        name: 'sntrup761x25519-sha512@openssh.com',
+      );
+      expect(
+        () => kex.computeSharedSecret(Uint8List(5)),
+        throwsA(
+          isA<SSHHandshakeError>().having(
+            (e) => e.message,
+            'message',
+            contains('sntrup761x25519-sha512@openssh.com exchange'),
           ),
         ),
       );
@@ -261,8 +394,13 @@ void main() {
   });
 
   group('connection aborts on a malformed hybrid reply', () {
-    Future<void> expectAbort(Uint8List sReply, String messagePart) async {
-      final server = _FakeHybridServer(sReply);
+    Future<void> expectAbort(
+      Uint8List sReply,
+      String messagePart, {
+      String kexName = 'mlkem768x25519-sha256',
+      int clientInitLength = 1216,
+    }) async {
+      final server = _FakeHybridServer(sReply, kexName);
       final client = SSHClient(
         server.clientSocket,
         username: 'nobody',
@@ -282,7 +420,7 @@ void main() {
       expect((reason as SSHHandshakeError).message, contains(messagePart));
       expect(client.isClosed, isTrue);
       expect(client.negotiatedKex, isNull);
-      expect(server.clientInitLength, 1216);
+      expect(server.clientInitLength, clientInitLength);
       await server.close();
     }
 
@@ -298,19 +436,53 @@ void main() {
       final reply = Uint8List(1120)..fillRange(0, 1088, 0x5a);
       await expectAbort(reply, 'shared secret is all-zero');
     });
+
+    for (final name in [
+      'sntrup761x25519-sha512',
+      'sntrup761x25519-sha512@openssh.com',
+    ]) {
+      test('$name: S_REPLY of 1070 bytes', () async {
+        await expectAbort(
+          Uint8List(1070),
+          '$name exchange: server reply is 1070 bytes',
+          kexName: name,
+          clientInitLength: 1190,
+        );
+      });
+
+      test('$name: S_REPLY of 1072 bytes', () async {
+        await expectAbort(
+          Uint8List(1072),
+          'server reply is 1072 bytes',
+          kexName: name,
+          clientInitLength: 1190,
+        );
+      });
+
+      test('$name: all-zero X25519 shared secret', () async {
+        final reply = Uint8List(1071)..fillRange(0, 1039, 0x5a);
+        await expectAbort(
+          reply,
+          'shared secret is all-zero',
+          kexName: name,
+          clientInitLength: 1190,
+        );
+      });
+    }
   });
 }
 
-/// Just enough of an SSH server to offer only mlkem768x25519-sha256, read the
-/// client's C_INIT and answer with a chosen S_REPLY.
+/// Just enough of an SSH server to offer only one hybrid exchange ([kexName]),
+/// read the client's C_INIT and answer with a chosen S_REPLY.
 class _FakeHybridServer {
-  _FakeHybridServer(this.sReply) {
+  _FakeHybridServer(this.sReply, this.kexName) {
     _fromClient.stream.listen(_onData);
     _send(utf8.encode('SSH-2.0-FakeHybrid_1.0\r\n'));
     _sendPacket(_kexInit());
   }
 
   final Uint8List sReply;
+  final String kexName;
   final _toClient = StreamController<Uint8List>();
   final _fromClient = StreamController<List<int>>();
   final _buffer = BytesBuilder();
@@ -338,7 +510,7 @@ class _FakeHybridServer {
     return (SSHMessageWriter()
           ..writeUint8(20)
           ..writeBytes(Uint8List(16))
-          ..writeNameList(['mlkem768x25519-sha256'])
+          ..writeNameList([kexName])
           ..writeNameList(['ssh-ed25519'])
           ..writeNameList(['aes128-ctr'])
           ..writeNameList(['aes128-ctr'])
