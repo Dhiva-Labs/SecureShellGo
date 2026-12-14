@@ -17,8 +17,8 @@ depend on, and the app's own tests cover what it uses.
 
 All of them add the post-quantum hybrid key exchange
 `mlkem768x25519-sha256` (draft-ietf-sshm-mlkem-hybrid-kex; OpenSSH's
-default since 10.0), client side only. Each change in the source is marked
-"(SecureShell Go.)" or sits in a file of its own.
+default since 10.0), client side only. `git log -- third_party/dartssh2`
+shows them against the unchanged 4.1.0 import, the first commit there.
 
 New files:
 
