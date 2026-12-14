@@ -3,6 +3,26 @@
 Releases before 1.4.5 are described on the
 [Releases](https://github.com/Dhiva-Labs/SecureShellGo/releases) page.
 
+## 1.10.0 - 2026-12-15
+
+Post-quantum connections, an app lock on every platform, and a fresh welcome.
+
+### Added
+- Post-quantum key exchange. Connections now try `mlkem768x25519-sha256` (OpenSSH 9.9 and later) and `sntrup761x25519-sha512` (OpenSSH 8.5 and later) before the classic exchanges, so traffic recorded today is protected against being decrypted later by a quantum computer. Older servers still connect as before.
+- Connection security, in the session menu, shows the key exchange, the host key and its fingerprint, and whether the connection is post-quantum.
+- App lock on Linux: a passcode, kept only as an Argon2id hash in the keyring, and fingerprint unlock through fprintd where a reader is set up.
+- On Android, an opt-in setting lets the face unlock most phones have unlock the app. Settings lists the fingerprint, face or screen lock methods the phone has.
+- A new welcome screen for first launch: add a host, quick connect, import ~/.ssh/config or restore a backup, with what happens to your secrets in one line.
+- A Recent row on the host list, a dot on servers with an open session, letter avatars, and Duplicate in a server's menu. Duplicate copies the connection details, never the password or key.
+- Settings shows where your secrets are stored.
+
+### Security
+- A server you know that suddenly shows a different kind of host key now gets the full "key changed" warning, and the key types you already trust are asked for first.
+- Password, passphrase and pairing screens are kept out of screenshots and the recent-apps view on Android, with or without the app lock.
+- Pairing tokens copied to the clipboard are cleared after a minute.
+- The encrypted secrets file locks along with the app lock.
+- In the snap, saving a password with no keyring connected now says to run `snap connect secureshellgo:password-manager-service` instead of quietly keeping secrets in a file next to its key. Secrets already in such a file move into the keyring, checked one by one, once the keyring is available.
+
 ## 1.9.0 - 2026-12-12
 
 Upload from any menu, connect a whole group at once, and a terminal that can have the window to itself.
