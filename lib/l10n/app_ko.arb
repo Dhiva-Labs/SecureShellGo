@@ -560,7 +560,7 @@
   "connectionSecurityKex": "키 교환",
   "connectionSecurityHostKey": "호스트 키",
   "connectionSecurityFingerprint": "지문",
-  "connectionSecurityExplainPostQuantum": "오늘 기록된 트래픽은 나중에 양자 컴퓨터로 복호화할 수 없습니다.",
+  "connectionSecurityExplainPostQuantum": "이 키 교환은 오늘 기록된 트래픽이 나중에 양자 컴퓨터로 복호화되지 않도록 보호합니다. 로그인 키는 여전히 기존 방식입니다.",
   "connectionSecurityExplainClassic": "이 서버는 양자 내성 키 교환을 제공하지 않습니다. OpenSSH 9.9 이상으로 업데이트하면 mlkem768x25519-sha256이 활성화됩니다.",
   "connectionSecurityClose": "닫기",
   "sessionUploadClosed": "파일을 선택하는 동안 세션이 종료되었습니다. 다시 연결한 후 다시 업로드하세요.",

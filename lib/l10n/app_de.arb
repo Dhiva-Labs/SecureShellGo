@@ -560,7 +560,7 @@
   "connectionSecurityKex": "Schlüsselaustausch",
   "connectionSecurityHostKey": "Host-Schlüssel",
   "connectionSecurityFingerprint": "Fingerabdruck",
-  "connectionSecurityExplainPostQuantum": "Heute aufgezeichneter Datenverkehr kann später nicht von einem Quantencomputer entschlüsselt werden.",
+  "connectionSecurityExplainPostQuantum": "Dieser Schlüsselaustausch schützt heute aufgezeichneten Verkehr davor, später von einem Quantencomputer entschlüsselt zu werden. Anmeldeschlüssel sind weiterhin klassisch.",
   "connectionSecurityExplainClassic": "Dieser Server bietet keinen Post-Quanten-Schlüsselaustausch an. Ein Update auf OpenSSH 9.9 oder neuer aktiviert mlkem768x25519-sha256.",
   "connectionSecurityClose": "Schließen",
   "sessionUploadClosed": "Die Sitzung wurde beendet, während die Dateien ausgewählt wurden. Verbinden Sie sich erneut und laden Sie sie dann noch einmal hoch.",

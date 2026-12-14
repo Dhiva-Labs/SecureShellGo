@@ -560,7 +560,7 @@
   "connectionSecurityKex": "Échange de clés",
   "connectionSecurityHostKey": "Clé d'hôte",
   "connectionSecurityFingerprint": "Empreinte",
-  "connectionSecurityExplainPostQuantum": "Le trafic enregistré aujourd'hui ne pourra pas être déchiffré plus tard par un ordinateur quantique.",
+  "connectionSecurityExplainPostQuantum": "Cet échange de clés protège le trafic enregistré aujourd'hui contre un déchiffrement ultérieur par un ordinateur quantique. Les clés de connexion restent classiques.",
   "connectionSecurityExplainClassic": "Ce serveur ne propose pas d'échange de clés post-quantique. Le mettre à jour vers OpenSSH 9.9 ou une version ultérieure active mlkem768x25519-sha256.",
   "connectionSecurityClose": "Fermer",
   "sessionUploadClosed": "La session s’est fermée pendant le choix des fichiers. Reconnectez-vous, puis envoyez-les à nouveau.",

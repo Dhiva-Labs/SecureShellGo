@@ -2869,7 +2869,7 @@
   "@connectionSecurityFingerprint": {
     "description": "Connection security dialog: label for the host key SHA256 fingerprint."
   },
-  "connectionSecurityExplainPostQuantum": "Traffic recorded today can't be decrypted later by a quantum computer.",
+  "connectionSecurityExplainPostQuantum": "This key exchange protects traffic recorded today against being decrypted later by a quantum computer. Sign-in keys are still classic.",
   "@connectionSecurityExplainPostQuantum": {
     "description": "Connection security dialog: explainer when the session is post-quantum."
   },

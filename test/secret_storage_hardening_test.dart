@@ -41,8 +41,8 @@ class _Keyring implements SecureStorageBackend {
   @override
   Future<String?> read(String key) async =>
       corruptOnRead.contains(key) && data.containsKey(key)
-          ? 'garbled'
-          : data[key];
+      ? 'garbled'
+      : data[key];
 
   @override
   Future<void> delete(String key) async {
@@ -113,34 +113,44 @@ void main() {
   });
 
   group('snap: a missing keyring is a disconnected plug, not a vault', () {
-    const snapEnv = {'SNAP': '/snap/secureshellgo/1', 'SNAP_NAME': 'x'};
+    const snapEnv = {
+      'SNAP': '/snap/secureshellgo/1',
+      'SNAP_NAME': 'secureshellgo',
+    };
 
-    test('the first save throws with the connect command, makes no vault',
-        () async {
-      keyringWorks = false;
-      final backend = build(environment: snapEnv);
+    test(
+      'the first save throws with the connect command, makes no vault',
+      () async {
+        keyringWorks = false;
+        final backend = build(environment: snapEnv);
 
-      await expectLater(
-        backend.write('credentials:h', 'pw'),
-        throwsA(
-          isA<SecureStorageUnavailableException>()
-              .having((e) => e.code, 'code', 'SnapPlugDisconnected')
-              .having((e) => e.message, 'message',
-                  contains(snapKeyringConnectCommand)),
-        ),
-      );
-      expect(await vaultFile().exists(), isFalse);
-      expect(await keyFile().exists(), isFalse);
-    });
+        await expectLater(
+          backend.write('credentials:h', 'pw'),
+          throwsA(
+            isA<SecureStorageUnavailableException>()
+                .having((e) => e.code, 'code', 'SnapPlugDisconnected')
+                .having(
+                  (e) => e.message,
+                  'message',
+                  contains(snapKeyringConnectCommand),
+                ),
+          ),
+        );
+        expect(await vaultFile().exists(), isFalse);
+        expect(await keyFile().exists(), isFalse);
+      },
+    );
 
-    test('outside a snap the same situation still makes a device vault',
-        () async {
-      keyringWorks = false;
-      final backend = build();
-      await backend.write('credentials:h', 'pw');
-      expect(await backend.read('credentials:h'), 'pw');
-      expect(await vault.isDeviceWrapped(), isTrue);
-    });
+    test(
+      'outside a snap the same situation still makes a device vault',
+      () async {
+        keyringWorks = false;
+        final backend = build();
+        await backend.write('credentials:h', 'pw');
+        expect(await backend.read('credentials:h'), 'pw');
+        expect(await vault.isDeviceWrapped(), isTrue);
+      },
+    );
 
     test('in a snap, an existing vault keeps working', () async {
       final plain = await deviceVaultWith({'a': '1'});
@@ -179,10 +189,7 @@ void main() {
       build();
       await build().resolve(); // records that a keyring worked
       keyringWorks = false;
-      expect(
-        await build().describeStorage(),
-        SecretStorageKind.keyringLocked,
-      );
+      expect(await build().describeStorage(), SecretStorageKind.keyringLocked);
     });
 
     test('nothing yet, and asking creates nothing', () async {
@@ -192,31 +199,34 @@ void main() {
       expect(await vaultFile().exists(), isFalse);
     });
 
-    testWidgets('the row shows the label, and is absent without a source',
-        (tester) async {
+    testWidgets('the row shows the label, and is absent without a source', (
+      tester,
+    ) async {
       Future<void> show(SecretStorageRow row) => tester.pumpWidget(
-            MaterialApp(home: Scaffold(body: Column(children: [row]))),
-          );
+        MaterialApp(
+          home: Scaffold(body: Column(children: [row])),
+        ),
+      );
 
       await show(const SecretStorageRow());
       expect(find.byType(ListTile), findsNothing);
 
-      await show(SecretStorageRow(
-        source: () async => SecretStorageKind.deviceFile,
-      ));
+      await show(
+        SecretStorageRow(source: () async => SecretStorageKind.deviceFile),
+      );
       await tester.pump();
       expect(find.text('Secrets stored in'), findsOneWidget);
       expect(find.text('Encrypted file on this device'), findsOneWidget);
 
-      await show(SecretStorageRow(
-        source: () async => SecretStorageKind.passphraseVault,
-      ));
+      await show(
+        SecretStorageRow(source: () async => SecretStorageKind.passphraseVault),
+      );
       await tester.pump();
       expect(find.text('Passphrase-protected vault'), findsOneWidget);
 
-      await show(SecretStorageRow(
-        source: () async => SecretStorageKind.keyring,
-      ));
+      await show(
+        SecretStorageRow(source: () async => SecretStorageKind.keyring),
+      );
       await tester.pump();
       expect(find.text('System keyring'), findsOneWidget);
     });
@@ -254,18 +264,20 @@ void main() {
       expect(await vaultFile().exists(), isFalse);
     });
 
-    test('the log has counts and outcomes, never a key name or a value',
-        () async {
-      await deviceVaultWith({'credentials:host-7': 'hunter2-value'});
-      keyringWorks = true;
-      await build().migrateVaultToKeyring();
+    test(
+      'the log has counts and outcomes, never a key name or a value',
+      () async {
+        await deviceVaultWith({'credentials:host-7': 'hunter2-value'});
+        keyringWorks = true;
+        await build().migrateVaultToKeyring();
 
-      expect(logged, isNotEmpty);
-      final text = logged.join('\n');
-      expect(text, contains('migrated'));
-      expect(text, isNot(contains('hunter2-value')));
-      expect(text, isNot(contains('host-7')));
-    });
+        expect(logged, isNotEmpty);
+        final text = logged.join('\n');
+        expect(text, contains('migrated'));
+        expect(text, isNot(contains('hunter2-value')));
+        expect(text, isNot(contains('host-7')));
+      },
+    );
 
     test('no keyring yet: nothing happens, the vault stays in use', () async {
       final before = await deviceVaultWith(secrets);
@@ -369,8 +381,7 @@ void main() {
       expect(await backend.resolve(), SecureStorageChoice.vault);
     });
 
-    test('a stray device key beside a passphrase vault is left, too',
-        () async {
+    test('a stray device key beside a passphrase vault is left, too', () async {
       await plantPassphraseVault(secrets);
       await DeviceVaultKey(file: keyFile()).create();
       final result = await build().migrateVaultToKeyring();
@@ -441,10 +452,12 @@ void main() {
     test('a passphrase vault asks again, as it does on first use', () async {
       await plantPassphraseVault({'a': 'one'});
       var asked = 0;
-      final backend = build(requestUnlockPassphrase: () async {
-        asked++;
-        return passphrase;
-      });
+      final backend = build(
+        requestUnlockPassphrase: () async {
+          asked++;
+          return passphrase;
+        },
+      );
       expect(await backend.read('a'), 'one');
       expect(asked, 1);
 
@@ -500,10 +513,9 @@ void main() {
 
       changes.add(const AppLockState(phase: AppLockPhase.locked));
       changes.add(const AppLockState(phase: AppLockPhase.authenticating));
-      changes.add(const AppLockState(
-        phase: AppLockPhase.locked,
-        failedAttempts: 1,
-      ));
+      changes.add(
+        const AppLockState(phase: AppLockPhase.locked, failedAttempts: 1),
+      );
       await pumpEventQueue();
       expect(locks, 1, reason: 'one edge, however many states inside it');
 

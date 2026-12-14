@@ -560,7 +560,7 @@
   "connectionSecurityKex": "Обмен ключами",
   "connectionSecurityHostKey": "Ключ хоста",
   "connectionSecurityFingerprint": "Отпечаток",
-  "connectionSecurityExplainPostQuantum": "Трафик, записанный сегодня, нельзя будет расшифровать позже с помощью квантового компьютера.",
+  "connectionSecurityExplainPostQuantum": "Этот обмен ключами защищает записанный сегодня трафик от расшифровки в будущем на квантовом компьютере. Ключи для входа остаются классическими.",
   "connectionSecurityExplainClassic": "Этот сервер не поддерживает постквантовый обмен ключами. Обновление до OpenSSH 9.9 или новее включает mlkem768x25519-sha256.",
   "connectionSecurityClose": "Закрыть",
   "sessionUploadClosed": "Сеанс закрылся, пока выбирались файлы. Переподключитесь и загрузите их снова.",

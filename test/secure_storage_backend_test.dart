@@ -4,8 +4,7 @@ import 'package:secure_shell_go/services/secure_storage_backend.dart';
 
 void main() {
   group('mapSecureStorageWriteError', () {
-    test('a locked/absent Linux keyring names the fix, not just the code',
-        () {
+    test('a locked/absent Linux keyring names the fix, not just the code', () {
       final mapped = mapSecureStorageWriteError(
         PlatformException(code: 'KeyringLocked', message: 'nope'),
       );
@@ -28,8 +27,7 @@ void main() {
       expect(mapped.message, contains('unprotected'));
     });
 
-    test('an empty platform code is reported as null, not an empty string',
-        () {
+    test('an empty platform code is reported as null, not an empty string', () {
       final mapped = mapSecureStorageWriteError(
         PlatformException(code: '', message: 'boom'),
       );
@@ -50,10 +48,32 @@ void main() {
   });
 
   group('isRunningAsSnap', () {
-    test('either snapd variable is enough', () {
-      expect(isRunningAsSnap(environment: {'SNAP': '/snap/x/12'}), isTrue);
-      expect(isRunningAsSnap(environment: {'SNAP_NAME': 'x'}), isTrue);
+    test('only this app\'s own snap name counts', () {
+      expect(
+        isRunningAsSnap(
+          environment: {
+            'SNAP': '/snap/secureshellgo/18',
+            'SNAP_NAME': snapName,
+          },
+        ),
+        isTrue,
+      );
+      expect(isRunningAsSnap(environment: {'SNAP_NAME': snapName}), isTrue);
     });
+
+    test(
+      'a snap terminal or IDE that launched a deb build is not this snap',
+      () {
+        // Inherited from e.g. a snap-packaged code editor's terminal.
+        expect(
+          isRunningAsSnap(
+            environment: {'SNAP': '/snap/code/200', 'SNAP_NAME': 'code'},
+          ),
+          isFalse,
+        );
+        expect(isRunningAsSnap(environment: {'SNAP': '/snap/x/12'}), isFalse);
+      },
+    );
 
     test('an empty value is not a snap', () {
       expect(isRunningAsSnap(environment: {'SNAP': ''}), isFalse);
@@ -84,14 +104,13 @@ void main() {
       expect(message, isNot(contains('snap ')));
     });
 
-    test('neither claims a keyring is missing when it may only be locked',
-        () {
+    test('neither claims a keyring is missing when it may only be locked', () {
       // The Linux plugin raises one code for "nothing reachable", "no default
       // collection" and "locked", so any wording that asserts one of the
       // three will be wrong for the other two.
       for (final message in [
         keyringUnavailableMessage(environment: const {}),
-        keyringUnavailableMessage(environment: {'SNAP': '/snap/x/12'}),
+        keyringUnavailableMessage(environment: {'SNAP_NAME': snapName}),
       ]) {
         expect(message, contains('could not be reached or unlocked'));
         expect(message, isNot(contains('is not installed')));

@@ -108,19 +108,23 @@ class SecureStorageUnavailableException implements Exception {
 /// `password-manager-service` for anything but brand-store snaps, so a
 /// freshly installed snap has the interface declared and unconnected, and
 /// every keyring call fails until this is run once.
+/// This app's snap name, as `snap/snapcraft.yaml` declares it.
+const String snapName = 'secureshellgo';
+
 const String snapKeyringConnectCommand =
-    'snap connect secureshellgo:password-manager-service';
+    'snap connect $snapName:password-manager-service';
 
 /// Whether this process is running from inside a snap package.
 ///
-/// snapd sets `SNAP` (the mount point of the squashfs) and `SNAP_NAME` for
-/// everything it launches; either being present is enough, and neither is
-/// set for a deb, a tarball or a `flutter run` build. [environment] is for
+/// snapd sets `SNAP_NAME` for everything it launches, and children inherit
+/// it: a deb or tarball build started from a snap-packaged terminal or IDE
+/// sees that terminal's `SNAP_NAME`. So only *this* app's snap name counts,
+/// never the mere presence of `SNAP` or `SNAP_NAME`. [environment] is for
 /// tests — nothing else should pass it, since [Platform.environment] is the
 /// only honest answer at runtime.
 bool isRunningAsSnap({Map<String, String>? environment}) {
   final env = environment ?? Platform.environment;
-  return (env['SNAP'] ?? '').isNotEmpty || (env['SNAP_NAME'] ?? '').isNotEmpty;
+  return env['SNAP_NAME'] == snapName;
 }
 
 /// The "the keyring did not answer" message, with the *actionable* half

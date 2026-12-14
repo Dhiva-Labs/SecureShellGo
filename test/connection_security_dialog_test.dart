@@ -68,7 +68,7 @@ void main() {
       expect(find.text('ssh-ed25519'), findsOneWidget);
       expect(find.byType(SelectableText), findsOneWidget);
       expect(find.text(fp), findsOneWidget);
-      expect(find.textContaining("can't be decrypted later"), findsOneWidget);
+      expect(find.textContaining('against being decrypted later'), findsOneWidget);
       expect(find.textContaining('Legacy algorithms'), findsNothing);
       expect(tester.takeException(), isNull);
     });
