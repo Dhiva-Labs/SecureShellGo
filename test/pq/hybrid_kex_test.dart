@@ -47,9 +47,9 @@ Uint8List _x25519Base(Uint8List scalar) {
 /// A fixed client exchange: ML-KEM key pair from fixed seeds and a fixed
 /// X25519 private key.
 SSHKexMlKem768X25519 _fixedClient() => SSHKexMlKem768X25519.fromParts(
-      MlKem768.keyGenInternal(_seed(1), _seed(2)),
-      SSHKexX25519.fromPrivateKey(_seed(3)),
-    );
+  MlKem768.keyGenInternal(_seed(1), _seed(2)),
+  SSHKexX25519.fromPrivateKey(_seed(3)),
+);
 
 void main() {
   group('SSHKexType.mlkem768x25519', () {
@@ -112,16 +112,26 @@ void main() {
     test('rejects a 1119-byte S_REPLY', () {
       expect(
         () => _fixedClient().computeSharedSecret(Uint8List(1119)),
-        throwsA(isA<SSHHandshakeError>().having(
-            (e) => e.message, 'message', contains('1119 bytes, expected 1120'))),
+        throwsA(
+          isA<SSHHandshakeError>().having(
+            (e) => e.message,
+            'message',
+            contains('1119 bytes, expected 1120'),
+          ),
+        ),
       );
     });
 
     test('rejects a 1121-byte S_REPLY', () {
       expect(
         () => _fixedClient().computeSharedSecret(Uint8List(1121)),
-        throwsA(isA<SSHHandshakeError>().having(
-            (e) => e.message, 'message', contains('1121 bytes, expected 1120'))),
+        throwsA(
+          isA<SSHHandshakeError>().having(
+            (e) => e.message,
+            'message',
+            contains('1121 bytes, expected 1120'),
+          ),
+        ),
       );
     });
 
@@ -130,8 +140,13 @@ void main() {
       final reply = Uint8List(1120)..fillRange(0, 1088, 0x5a);
       expect(
         () => _fixedClient().computeSharedSecret(reply),
-        throwsA(isA<SSHHandshakeError>()
-            .having((e) => e.message, 'message', contains('all-zero'))),
+        throwsA(
+          isA<SSHHandshakeError>().having(
+            (e) => e.message,
+            'message',
+            contains('all-zero'),
+          ),
+        ),
       );
     });
   });
@@ -193,18 +208,20 @@ void main() {
 
     test('key derivation takes K as a string (RFC 4253 §7.2)', () {
       final sessionId = Uint8List.fromList(List.filled(32, 7));
-      final first = (SSHMessageWriter()
-            ..writeString(k)
-            ..writeBytes(h)
-            ..writeUint8('C'.codeUnitAt(0))
-            ..writeBytes(sessionId))
-          .takeBytes();
+      final first =
+          (SSHMessageWriter()
+                ..writeString(k)
+                ..writeBytes(h)
+                ..writeUint8('C'.codeUnitAt(0))
+                ..writeBytes(sessionId))
+              .takeBytes();
       final k1 = hashOf(first);
-      final second = (SSHMessageWriter()
-            ..writeString(k)
-            ..writeBytes(h)
-            ..writeBytes(k1))
-          .takeBytes();
+      final second =
+          (SSHMessageWriter()
+                ..writeString(k)
+                ..writeBytes(h)
+                ..writeBytes(k1))
+              .takeBytes();
       final expected = Uint8List.fromList([...k1, ...hashOf(second)]);
       final got = SSHKexUtils.deriveKey(
         digest: SHA256Digest(),
@@ -244,10 +261,7 @@ void main() {
   });
 
   group('connection aborts on a malformed hybrid reply', () {
-    Future<void> expectAbort(
-      Uint8List sReply,
-      String messagePart,
-    ) async {
+    Future<void> expectAbort(Uint8List sReply, String messagePart) async {
       final server = _FakeHybridServer(sReply);
       final client = SSHClient(
         server.clientSocket,
