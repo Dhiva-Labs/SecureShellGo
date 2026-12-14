@@ -60,6 +60,7 @@ class HostEditScreen extends StatefulWidget {
     required this.sessions,
     this.deviceStorage,
     this.host,
+    this.template,
     this.aiBridgeAvailable = false,
   });
 
@@ -78,6 +79,11 @@ class HostEditScreen extends StatefulWidget {
 
   /// The host being edited, or null when adding a new one.
   final Host? host;
+
+  /// A host to start a *new* one from ("Duplicate"): its connection fields
+  /// prefill the form, but it is saved as a new host and no credentials are
+  /// read from the store for it. Ignored when [host] is set.
+  final Host? template;
 
   /// Whether the AI Bridge exists on this platform, which is when the
   /// "AI access" switch is shown. Off elsewhere; the host keeps whatever it
@@ -195,7 +201,7 @@ class _HostEditScreenState extends State<HostEditScreen> {
   @override
   void initState() {
     super.initState();
-    final host = widget.host;
+    final host = widget.host ?? widget.template;
     // Pasting `example.com:2022` into the Host field is a normal thing to do
     // and used to leave Port on 22, silently connecting somewhere else. The
     // split happens as soon as the field is left, so the user sees the port
@@ -216,7 +222,7 @@ class _HostEditScreenState extends State<HostEditScreen> {
       _advanced = HostAdvancedOptions.of(host);
       _certificate = host.certificate;
       _aiEdit = HostAiEdit.of(host);
-      _loadExistingCredentials(host.id);
+      if (widget.host != null) _loadExistingCredentials(host.id);
     }
     unawaited(_loadGroupNames());
     unawaited(_loadJumpCandidates());

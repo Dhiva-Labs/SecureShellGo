@@ -381,13 +381,50 @@
   "@hostListDismiss": {
     "description": "Host list: tooltip of the button that closes a banner."
   },
-  "hostListEmptyTitle": "No saved hosts yet",
-  "@hostListEmptyTitle": {
-    "description": "Host list: title shown when no hosts are saved."
+  "welcomeTitle": "Your servers, one tap away",
+  "@welcomeTitle": {
+    "description": "Host list welcome panel (no saved hosts): headline."
   },
-  "hostListEmptyBody": "Add a server to connect to it in one tap next time. Passwords and keys are stored encrypted on this device.",
-  "@hostListEmptyBody": {
-    "description": "Host list: text under hostListEmptyTitle."
+  "welcomeBody": "An SSH terminal and SFTP file browser for servers you run. Passwords and keys stay encrypted on this device.",
+  "@welcomeBody": {
+    "description": "Host list welcome panel: one-sentence description of the app under the headline."
+  },
+  "welcomeRestoreBackup": "Restore a backup",
+  "@welcomeRestoreBackup": {
+    "description": "Host list welcome panel: button that opens the backup screen to restore a backup."
+  },
+  "welcomeTrustEncrypted": "Encrypted on this device",
+  "@welcomeTrustEncrypted": {
+    "description": "Host list welcome panel: short trust label, secrets are encrypted on this device."
+  },
+  "welcomeTrustOpenSource": "Open source",
+  "@welcomeTrustOpenSource": {
+    "description": "Host list welcome panel: short trust label, the app is open source."
+  },
+  "welcomeTrustNoAccount": "No account, no ads",
+  "@welcomeTrustNoAccount": {
+    "description": "Host list welcome panel: short trust label, no account is needed and there are no ads."
+  },
+  "hostListRecent": "Recent",
+  "@hostListRecent": {
+    "description": "Host list: header of the row of recently connected hosts."
+  },
+  "hostListConnectedBadge": "Connected",
+  "@hostListConnectedBadge": {
+    "description": "Host list: screen-reader label of the dot on a host avatar while a session to it is live."
+  },
+  "hostListActionDuplicate": "Duplicate",
+  "@hostListActionDuplicate": {
+    "description": "Host menu: creates a new host form prefilled from this host, without its credentials."
+  },
+  "hostListDuplicateName": "{name} (copy)",
+  "@hostListDuplicateName": {
+    "description": "Default name for a duplicated host.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "hostListNoMatches": "No hosts match \"{query}\"",
   "@hostListNoMatches": {

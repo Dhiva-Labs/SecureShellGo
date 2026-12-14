@@ -91,9 +91,39 @@ class HostListPresentation {
     /// default, which renders identically to before this parameter existed.
     bool selectionMode = false,
     Set<String> selectedHostIds = const <String>{},
+    /// Hosts with a live session: their avatar carries a small dot.
+    Set<String> liveHostIds = const <String>{},
     /// The text scale in force, so a grid cell grows with the text in it
     /// instead of clipping it. 1.0 is the system default.
     double textScale = 1.0,
+  }) {
+    final slivers = _buildSlivers(
+      sections: sections,
+      style: style,
+      width: width,
+      searching: searching,
+      isCollapsed: isCollapsed,
+      connectingHostId: connectingHostId,
+      actions: actions,
+      selectionMode: selectionMode,
+      selectedHostIds: selectedHostIds,
+      textScale: textScale,
+    );
+    if (liveHostIds.isEmpty) return slivers;
+    return [for (final sliver in slivers) _LiveHosts(ids: liveHostIds, child: sliver)];
+  }
+
+  static List<Widget> _buildSlivers({
+    required List<HostSection> sections,
+    required UiStyle style,
+    required double width,
+    required bool searching,
+    required bool Function(HostSection section) isCollapsed,
+    required String? connectingHostId,
+    required HostListActions actions,
+    required bool selectionMode,
+    required Set<String> selectedHostIds,
+    required double textScale,
   }) {
     final windowClass = WindowSizeClass.forWidth(width);
 
@@ -665,8 +695,7 @@ class _GcpHostCard extends StatelessWidget {
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
+                            style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -966,7 +995,7 @@ class _ListHostRow extends StatelessWidget {
             : _hostAvatar(context, host, radius: 22),
         title: Text(
           host.displayName,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: Theme.of(context).textTheme.titleSmall,
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -983,8 +1012,7 @@ class _ListHostRow extends StatelessWidget {
                 context.l10n.hostListLastConnected(
                   _formatLastConnected(context, host.lastConnectedAt!),
                 ),
-                style: TextStyle(
-                  fontSize: 11,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -1062,7 +1090,7 @@ class _AuroraHostCard extends StatelessWidget {
                         host.displayName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        style: theme.textTheme.titleSmall,
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -1081,8 +1109,7 @@ class _AuroraHostCard extends StatelessWidget {
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
+                            style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -1117,47 +1144,235 @@ class _AuroraHostCard extends StatelessWidget {
   }
 }
 
-/// The leading avatar for a list row or card: the auth-method icon, plus a
-/// small badge in the corner for [Host.colorLabel] when it has one. Ported
-/// from `host_list_screen.dart`'s pre-wave-2 top-level `_hostAvatar`.
+/// Which hosts have a live session, for the dot on their avatar, without
+/// threading a set through every row and card builder.
+class _LiveHosts extends InheritedWidget {
+  const _LiveHosts({required this.ids, required super.child});
+
+  final Set<String> ids;
+
+  static bool contains(BuildContext context, String id) =>
+      context.dependOnInheritedWidgetOfExactType<_LiveHosts>()?.ids.contains(id) ??
+      false;
+
+  @override
+  bool updateShouldNotify(_LiveHosts old) => !identical(ids, old.ids) &&
+      (ids.length != old.ids.length || !ids.containsAll(old.ids));
+}
+
+/// The leading avatar for a list row or card: the host's initial, plus a
+/// small badge in the corner for [Host.colorLabel] when it has one, and a dot
+/// while a session to it is live.
 Widget _hostAvatar(
   BuildContext context,
   Host host, {
   required double radius,
 }) {
   final theme = Theme.of(context);
+  final scheme = theme.colorScheme;
+  final name = host.displayName.trim();
   final avatar = CircleAvatar(
     radius: radius,
-    backgroundColor: theme.colorScheme.surfaceContainerHigh,
-    child: Icon(
-      host.authMethod == SshAuthMethod.password ? Icons.password : Icons.key,
-      size: radius,
+    backgroundColor: scheme.secondaryContainer,
+    foregroundColor: scheme.onSecondaryContainer,
+    child: ExcludeSemantics(
+      child: Text(
+        name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: scheme.onSecondaryContainer,
+        ),
+      ),
     ),
   );
 
-  if (host.colorLabel == null) return avatar;
+  final live = _LiveHosts.contains(context, host.id);
+  if (host.colorLabel == null && !live) return avatar;
 
   return Stack(
     clipBehavior: Clip.none,
     children: [
       avatar,
-      Positioned(
-        right: -1,
-        bottom: -1,
-        // The backdrop is what keeps the badge legible against an avatar
-        // background close to it in hue — without it a red tag on top of the
-        // (also warm) default avatar background nearly disappears.
-        child: Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: theme.colorScheme.surfaceContainerHighest,
+      if (host.colorLabel != null)
+        Positioned(
+          right: -1,
+          bottom: -1,
+          // The backdrop is what keeps the badge legible against an avatar
+          // background close to it in hue.
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: scheme.surfaceContainerHighest,
+            ),
+            child: HostColorDot(
+              colorLabel: host.colorLabel,
+              size: radius * 0.64,
+            ),
           ),
-          child: HostColorDot(colorLabel: host.colorLabel, size: radius * 0.64),
         ),
-      ),
+      if (live)
+        Positioned(
+          right: -2,
+          top: -2,
+          child: Semantics(
+            label: context.l10n.hostListConnectedBadge,
+            child: Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: scheme.primary,
+              ),
+            ),
+          ),
+        ),
     ],
   );
+}
+
+/// The row of recently connected hosts above the grouped list: one tap to
+/// reconnect, without scrolling to the host's group.
+class HostRecentsRow extends StatelessWidget {
+  const HostRecentsRow({
+    super.key,
+    required this.recents,
+    required this.onConnect,
+    required this.onHostMenu,
+    this.onHostContextMenu,
+    this.liveHostIds = const <String>{},
+  });
+
+  final List<Host> recents;
+  final void Function(Host host) onConnect;
+  final void Function(Host host) onHostMenu;
+  final void Function(Host host, Rect anchor)? onHostContextMenu;
+  final Set<String> liveHostIds;
+
+  /// Hosts to show: only worth a row once the list is long enough to need
+  /// one (6 hosts, 2 of them ever connected). Newest first; 4 below 600dp,
+  /// 6 otherwise. Empty when the row should not show.
+  static List<Host> pick(List<Host> hosts, {required double width}) {
+    if (hosts.length < 6) return const [];
+    final connected = [
+      for (final host in hosts)
+        if (host.lastConnectedAt != null) host,
+    ];
+    if (connected.length < 2) return const [];
+    connected.sort((a, b) => b.lastConnectedAt!.compareTo(a.lastConnectedAt!));
+    final limit = width < WindowSizeClass.mediumBreakpoint ? 4 : 6;
+    return connected.take(limit).toList(growable: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return _LiveHosts(
+      ids: liveHostIds,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: Text(
+              context.l10n.hostListRecent,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 52 * textScale + 20,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              itemCount: recents.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) => _RecentTile(
+                host: recents[index],
+                onConnect: onConnect,
+                onHostMenu: onHostMenu,
+                onHostContextMenu: onHostContextMenu,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecentTile extends StatelessWidget {
+  const _RecentTile({
+    required this.host,
+    required this.onConnect,
+    required this.onHostMenu,
+    required this.onHostContextMenu,
+  });
+
+  final Host host;
+  final void Function(Host host) onConnect;
+  final void Function(Host host) onHostMenu;
+  final void Function(Host host, Rect anchor)? onHostContextMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: 184,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onSecondaryTapUp: (details) {
+          final menu = onHostContextMenu;
+          if (menu != null) {
+            menu(host, details.globalPosition & Size.zero);
+          } else {
+            onHostMenu(host);
+          }
+        },
+        child: Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onConnect(host),
+            onLongPress: () => onHostMenu(host),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [
+                  _hostAvatar(context, host, radius: 14),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          host.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        Text(
+                          _formatLastConnected(context, host.lastConnectedAt!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// `today at 14:32`, `Jul 26 at 14:32` this year, `Jul 26, 2024` before
