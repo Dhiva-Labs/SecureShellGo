@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:dbus/dbus.dart';
 
+import 'secure_storage_backend.dart' show isRunningAsSnap;
+
 /// How one fingerprint check ended.
 enum FingerprintResult {
   /// fprintd said `verify-match`. The only way to this value.
@@ -208,7 +210,9 @@ FingerprintReader createDefaultFingerprintReader() =>
 /// the right answer there is quietly no fingerprint, not an error.
 bool isConfinedForFprintd([Map<String, String>? environment]) {
   final env = environment ?? Platform.environment;
-  if (env['SNAP'] != null || env['SNAP_NAME'] != null) return true;
+  // Only this app's own snap is confined: a deb or tarball build launched
+  // from a snap-packaged terminal inherits that terminal's SNAP variables.
+  if (isRunningAsSnap(environment: env)) return true;
   if (env['FLATPAK_ID'] != null) return true;
   try {
     return environment == null && File('/.flatpak-info').existsSync();

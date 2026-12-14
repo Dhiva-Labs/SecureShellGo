@@ -222,7 +222,18 @@ void main() {
   });
 
   test('a snap or Flatpak is treated as confined', () {
-    expect(isConfinedForFprintd({'SNAP': '/snap/x/1'}), isTrue);
+    expect(
+      isConfinedForFprintd({
+        'SNAP': '/snap/secureshellgo/18',
+        'SNAP_NAME': 'secureshellgo',
+      }),
+      isTrue,
+    );
+    // A deb build started from a snap-packaged terminal is not confined.
+    expect(
+      isConfinedForFprintd({'SNAP': '/snap/code/200', 'SNAP_NAME': 'code'}),
+      isFalse,
+    );
     expect(isConfinedForFprintd({'FLATPAK_ID': 'org.x'}), isTrue);
     expect(isConfinedForFprintd({'HOME': '/home/a'}), isFalse);
   });
