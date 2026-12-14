@@ -85,6 +85,12 @@ class DeviceVaultKey {
     }
   }
 
+  /// Removes the key file. For after the vault it opened has been deleted.
+  Future<void> delete() async {
+    final file = await _resolveFile();
+    if (await file.exists()) await file.delete();
+  }
+
   Future<File> _resolveFile() async {
     final existing = _file;
     if (existing != null) return existing;

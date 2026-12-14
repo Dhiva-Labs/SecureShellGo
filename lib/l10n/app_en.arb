@@ -1355,6 +1355,52 @@
   "@settingsTitle": {
     "description": "Settings screen: app bar title."
   },
+  "hostKeyNewTypeTitle": "Host key type is different",
+  "@hostKeyNewTypeTitle": {
+    "description": "Host key dialog: title when a trusted server offers a key of a type we hold nothing for. A possible downgrade attack; keep it alarming but shorter than the changed-key title."
+  },
+  "hostKeyNewTypeWarning": "The server at {host} presented a {keyType} key, which is a different key type from the one you saved for this host. A server can legitimately gain a new key, but this can also mean someone is intercepting the connection and steering it to a key they control. Only continue if you know this server was given a new host key.",
+  "@hostKeyNewTypeWarning": {
+    "description": "Host key dialog: warning when a host we already trust presents a key of a different type than the saved one. Security text: keep it as strong; it can mean an attack.",
+    "placeholders": {
+      "host": {
+        "type": "String",
+        "example": "web-01.example.com:22"
+      },
+      "keyType": {
+        "type": "String",
+        "example": "ssh-ed25519"
+      }
+    }
+  },
+  "clipboardCopiedClearsSoon": "Copied — clears in 1 minute",
+  "@clipboardCopiedClearsSoon": {
+    "description": "Snackbar after a pairing token or similar secret is copied; the app empties the clipboard again after one minute."
+  },
+  "secretStorageTitle": "Secrets stored in",
+  "@secretStorageTitle": {
+    "description": "Settings > Security: label of the row saying where saved passwords and keys are stored."
+  },
+  "secretStorageKeyring": "System keyring",
+  "@secretStorageKeyring": {
+    "description": "Settings > Security: secrets are stored in the operating system keyring."
+  },
+  "secretStorageDeviceFile": "Encrypted file on this device",
+  "@secretStorageDeviceFile": {
+    "description": "Settings > Security: secrets are stored in an encrypted file on this device (used when there is no system keyring)."
+  },
+  "secretStoragePassphraseVault": "Passphrase-protected vault",
+  "@secretStoragePassphraseVault": {
+    "description": "Settings > Security: secrets are in a vault protected by a passphrase the user typed."
+  },
+  "secretStorageKeyringLocked": "System keyring (not reachable right now)",
+  "@secretStorageKeyringLocked": {
+    "description": "Settings > Security: the system keyring is used here but cannot be reached right now."
+  },
+  "secretStorageNotSetUp": "Nothing saved yet",
+  "@secretStorageNotSetUp": {
+    "description": "Settings > Security: nothing has been saved yet, so there is no secret store."
+  },
   "settingsAppearance": "Appearance",
   "@settingsAppearance": {
     "description": "Settings: section header for the look of the app (style, brightness, language)."

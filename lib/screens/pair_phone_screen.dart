@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
 import '../services/bridge/bridge_client_store.dart';
 import '../theme.dart';
+import '../widgets/secure_screen.dart';
+import '../services/sensitive_clipboard.dart';
 
 /// Pairing a phone: its name, then the token, shown once, with the three
 /// things to do on the phone.
@@ -90,7 +91,10 @@ class _PairPhoneScreenState extends State<PairPhoneScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SecureScreen(child: _buildSecure(context));
+
+  Widget _buildSecure(BuildContext context) {
     final l10n = context.l10n;
     final token = _token;
     return PopScope(
@@ -277,8 +281,8 @@ class _TokenBox extends StatelessWidget {
             icon: const Icon(Icons.copy_all_outlined, size: 20),
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
-              final copied = l10n.bridgeConnectCopied;
-              await Clipboard.setData(ClipboardData(text: text));
+              final copied = l10n.clipboardCopiedClearsSoon;
+              await SensitiveClipboard.copy(text);
               messenger.showSnackBar(SnackBar(content: Text(copied)));
             },
           ),

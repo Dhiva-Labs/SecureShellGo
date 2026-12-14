@@ -3,13 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
 import '../services/bridge/bridge_client_store.dart';
 import '../services/bridge/bridge_launcher_locator.dart';
 import '../services/bridge/bridge_plugin_command.dart';
 import '../theme.dart';
+import '../widgets/secure_screen.dart';
+import '../services/sensitive_clipboard.dart';
 
 /// Which instructions to show once the assistant is paired. The names are
 /// only labels for which snippet follows; they are not translated, and
@@ -101,7 +102,10 @@ class _BridgeConnectScreenState extends State<BridgeConnectScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SecureScreen(child: _buildSecure(context));
+
+  Widget _buildSecure(BuildContext context) {
     final l10n = context.l10n;
     final token = _token;
     return PopScope(
@@ -400,8 +404,8 @@ class _Code extends StatelessWidget {
             icon: const Icon(Icons.copy_all_outlined, size: 20),
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
-              final copied = l10n.bridgeConnectCopied;
-              await Clipboard.setData(ClipboardData(text: text));
+              final copied = l10n.clipboardCopiedClearsSoon;
+              await SensitiveClipboard.copy(text);
               messenger.showSnackBar(SnackBar(content: Text(copied)));
             },
           ),

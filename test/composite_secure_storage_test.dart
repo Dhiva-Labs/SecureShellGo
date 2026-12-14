@@ -110,6 +110,7 @@ void main() {
         useIsolate: false,
       );
       return CompositeSecureStorageBackend(
+        environment: const {},
         keyring: keyring,
         vault: vault,
         keyringAvailable: () async => keyringWorks,
@@ -306,6 +307,7 @@ void main() {
       // Available on the probe, gone by the write — the race the probe's own
       // doc warns about. The answer must not become "make a vault".
       final backend = CompositeSecureStorageBackend(
+        environment: const {},
         keyring: _LockedOnWriteKeyring(),
         vault: SecretVault(
           file: File('${dir.path}/${SecretVault.fileName}'),
@@ -332,6 +334,7 @@ void main() {
 
     test('a real libsecret error is passed through as it came', () async {
       final backend = CompositeSecureStorageBackend(
+        environment: const {},
         keyring: _LockedOnWriteKeyring(code: 'Libsecret error'),
         vault: SecretVault(
           file: File('${dir.path}/${SecretVault.fileName}'),

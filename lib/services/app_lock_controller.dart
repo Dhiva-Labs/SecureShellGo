@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../models/app_settings.dart';
 import 'app_lock.dart';
+import 'secure_display_coordinator.dart';
 
 /// Where the lock currently stands.
 enum AppLockPhase {
@@ -116,9 +117,12 @@ class AppLockController {
   AppLockController({
     required AppLockAuthenticator authenticator,
     DateTime Function()? clock,
+    SecureDisplayCoordinator? secureDisplay,
   })  :
         // ignore: prefer_initializing_formals
         _authenticator = authenticator,
+        _secureDisplay =
+            secureDisplay ?? SecureDisplayCoordinator(authenticator),
         _now = clock ?? DateTime.now;
 
   /// Consecutive failures that buy a cooldown. Five matches what Android's
@@ -134,6 +138,9 @@ class AppLockController {
   static const Duration maxCooldown = Duration(minutes: 5);
 
   final AppLockAuthenticator _authenticator;
+
+  /// Owns the screenshot flag, shared with screens that show secrets.
+  final SecureDisplayCoordinator _secureDisplay;
   final DateTime Function() _now;
 
   final _changes = StreamController<AppLockState>.broadcast();
@@ -189,7 +196,7 @@ class AppLockController {
       // Tied to the setting, not to the gate being up: see
       // [AppLockAuthenticator.setSecureDisplay] for why the screenshot flag
       // has to be in place before the app is ever backgrounded.
-      unawaited(_authenticator.setSecureDisplay(_enabled));
+      _secureDisplay.setAppLockWanted(_enabled);
     }
     if (!_enabled && _state.isLocked) {
       _emit(const AppLockState());

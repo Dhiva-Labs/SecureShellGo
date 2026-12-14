@@ -12,6 +12,7 @@ import '../services/backup_service.dart';
 import '../services/device_storage.dart';
 import '../services/diagnostics_log.dart';
 import '../theme.dart';
+import '../widgets/secure_screen.dart';
 
 /// Export the app's configuration to an encrypted file, and import one back.
 ///
@@ -387,7 +388,10 @@ class _ExportDialogState extends State<_ExportDialog> {
       BackupPassphrase.isAcceptable(_passphrase.text) && _matches;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SecureScreen(child: _buildSecure(context));
+
+  Widget _buildSecure(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final strength = BackupPassphrase.strengthOf(_passphrase.text);
@@ -545,7 +549,10 @@ class _ImportPassphraseDialogState extends State<_ImportPassphraseDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SecureScreen(child: _buildSecure(context));
+
+  Widget _buildSecure(BuildContext context) {
     final l10n = context.l10n;
     return AlertDialog(
       title: Text(l10n.backupOpenTitle),
