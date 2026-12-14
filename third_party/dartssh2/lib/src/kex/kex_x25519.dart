@@ -4,6 +4,7 @@ import 'package:dartssh2/src/ssh_errors.dart';
 import 'package:dartssh2/src/ssh_kex.dart';
 import 'package:dartssh2/src/utils/bigint.dart';
 import 'package:dartssh2/src/utils/list.dart';
+import 'package:meta/meta.dart';
 import 'package:pinenacl/tweetnacl.dart';
 
 class SSHKexX25519 implements SSHKexECDH {
@@ -23,10 +24,30 @@ class SSHKexX25519 implements SSHKexECDH {
     );
   }
 
+  /// A key pair from a fixed 32-byte private key, for tests that need a
+  /// reproducible exchange. (SecureShell Go.)
+  @visibleForTesting
+  factory SSHKexX25519.fromPrivateKey(Uint8List privateKey) {
+    return SSHKexX25519._(
+      privateKey: privateKey,
+      publicKey: _ScalarMult.scalseMultBase(privateKey),
+    );
+  }
+
   SSHKexX25519._({required this.privateKey, required this.publicKey});
 
   @override
   BigInt computeSecret(Uint8List remotePublicKey) {
+    return decodeBigIntWithSign(1, computeSecretBytes(remotePublicKey));
+  }
+
+  /// The raw 32-byte X25519 shared secret, after the same length and
+  /// all-zero checks as [computeSecret].
+  ///
+  /// [computeSecret] turns the secret into an mpint, which drops leading
+  /// zero bytes; the hybrid mlkem768x25519-sha256 exchange hashes the fixed
+  /// 32 bytes instead, so it needs them as they are. (SecureShell Go.)
+  Uint8List computeSecretBytes(Uint8List remotePublicKey) {
     // https://tools.ietf.org/html/rfc8731#section-3 MUSTs: "Clients and
     // servers MUST also abort if the length of the received public keys are
     // not the expected lengths." Without this a short or overlong key would
@@ -58,7 +79,7 @@ class SSHKexX25519 implements SSHKexECDH {
       );
     }
 
-    return decodeBigIntWithSign(1, secret);
+    return secret;
   }
 }
 

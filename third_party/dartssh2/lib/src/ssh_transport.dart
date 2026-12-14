@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dartssh2/src/hostkey/hostkey_ecdsa.dart';
 import 'package:dartssh2/src/hostkey/hostkey_rsa.dart';
 import 'package:dartssh2/src/kex/kex_dh.dart';
+import 'package:dartssh2/src/kex/kex_mlkem768x25519.dart';
 import 'package:dartssh2/src/kex/kex_nist.dart';
 import 'package:dartssh2/src/kex/kex_x25519.dart';
 import 'package:dartssh2/src/message/msg_debug.dart';
@@ -256,7 +257,15 @@ class SSHTransport {
 
   /// Shared secret derived from the key exchange process. Kept to derive the
   /// cipher IV, cipher key and MAC key.
+  ///
+  /// Exactly one of this and [_sharedSecretString] is set after each key
+  /// exchange: classic exchanges encode K as an mpint, hybrid post-quantum
+  /// ones as a string.
   BigInt? _sharedSecret;
+
+  /// Shared secret K of a hybrid post-quantum exchange, encoded as an SSH
+  /// string in the exchange hash and key derivation. (SecureShell Go.)
+  Uint8List? _sharedSecretString;
 
   /// A [BlockCipher] to encrypt data sent to the other side.
   BlockCipher? _encryptCipher;
@@ -334,6 +343,15 @@ class SSHTransport {
   /// optional messages that made the injection possible.
   bool get strictKex => _strictKex;
   var _strictKex = false;
+
+  /// The key exchange algorithm of the last completed key exchange (the
+  /// initial one or a rekey), or `null` before the first one completes.
+  ///
+  /// [SSHKexType.isPostQuantum] tells whether the session keys resist a
+  /// quantum adversary, for example to show the connection as post-quantum
+  /// when this is [SSHKexType.mlkem768x25519]. (SecureShell Go.)
+  SSHKexType? get negotiatedKex => _negotiatedKex;
+  SSHKexType? _negotiatedKex;
 
   /// Set when a received SSH_MSG_NEWKEYS asks for a sequence number reset, so
   /// that the reset happens after [_processPackets] is done with the packet
@@ -1332,7 +1350,8 @@ class SSHTransport {
   Uint8List _deriveKey(SSHDeriveKeyType keyType, int keySize) {
     return SSHKexUtils.deriveKey(
       digest: _kexType!.createDigest(),
-      sharedSecret: _sharedSecret!,
+      sharedSecret: _sharedSecret,
+      sharedSecretString: _sharedSecretString,
       exchangeHash: _exchangeHash!,
       keyType: keyType,
       sessionId: sessionId!,
@@ -1478,6 +1497,10 @@ class SSHTransport {
       message = SSH_Message_KexDH_Init(e: kex.e);
     } else if (kex is SSHKexECDH) {
       message = SSH_Message_KexECDH_Init(kex.publicKey);
+    } else if (kex is SSHKexMlKem768X25519) {
+      // SSH_MSG_KEX_HYBRID_INIT shares number 30 and the single-string
+      // layout with SSH_MSG_KEX_ECDH_INIT; the string is C_INIT.
+      message = SSH_Message_KexECDH_Init(kex.clientInit);
     } else {
       throw StateError('No key exchange algorithm negotiated');
     }
@@ -1768,6 +1791,16 @@ class SSHTransport {
     printDebug?.call('SSHTransport._serverMacType: $_serverMacType');
 
     switch (_kexType) {
+      // ML-KEM-768 key generation plus an X25519 multiply, a few
+      // milliseconds; kept on this isolate like the elliptic curves below.
+      case SSHKexType.mlkem768x25519:
+        if (isServer) {
+          throw UnsupportedError(
+            'mlkem768x25519-sha256 is implemented for the client side only',
+          );
+        }
+        _kex = SSHKexMlKem768X25519();
+        break;
       // Elliptic curve key generation is a single fixed-size scalar multiply,
       // well under a millisecond. Spawning an isolate for it costs several
       // times more than the work it offloads, and the server is timing our
@@ -1835,7 +1868,8 @@ class SSHTransport {
     late Uint8List hostSignature;
     late Uint8List serverKexKey;
     late Uint8List clientKexKey;
-    late BigInt sharedSecret;
+    BigInt? sharedSecret;
+    Uint8List? sharedSecretString;
 
     if (kex is SSHKexDH) {
       final message = kexType.isGroupExchange
@@ -1855,6 +1889,16 @@ class SSHTransport {
       serverKexKey = message.ecdhPublicKey;
       clientKexKey = kex.publicKey;
       sharedSecret = kex.computeSecret(message.ecdhPublicKey);
+    } else if (kex is SSHKexMlKem768X25519) {
+      // SSH_MSG_KEX_HYBRID_REPLY has the ECDH_REPLY layout; its middle
+      // string is S_REPLY = ML-KEM ciphertext || server X25519 key.
+      final message = SSH_Message_KexECDH_Reply.decode(payload);
+      printTrace?.call('<- $socket: $message');
+      hostkey = message.hostPublicKey;
+      hostSignature = message.signature;
+      serverKexKey = message.ecdhPublicKey;
+      clientKexKey = kex.clientInit;
+      sharedSecretString = kex.computeSharedSecret(message.ecdhPublicKey);
     } else {
       throw UnimplementedError('$kex');
     }
@@ -1870,6 +1914,7 @@ class SSHTransport {
       clientPublicKey: clientKexKey,
       serverPublicKey: serverKexKey,
       sharedSecret: sharedSecret,
+      sharedSecretString: sharedSecretString,
     );
 
     if (!disableHostkeyVerification) {
@@ -1885,6 +1930,7 @@ class SSHTransport {
     _exchangeHash = exchangeHash;
     _sessionId ??= exchangeHash;
     _sharedSecret = sharedSecret;
+    _sharedSecretString = sharedSecretString;
 
     final fingerprint = _hostkeyFingerprint(hostkey);
 
@@ -1955,6 +2001,7 @@ class SSHTransport {
     _applyRemoteKeys();
 
     // Key exchange round finished.
+    _negotiatedKex = _kexType;
     _kexInProgress = false;
     _sentKexInit = false;
     _isFirstKex = false;

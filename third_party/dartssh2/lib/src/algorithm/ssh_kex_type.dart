@@ -2,6 +2,16 @@ import 'package:dartssh2/src/ssh_algorithm.dart';
 import 'package:pointycastle/export.dart';
 
 class SSHKexType extends SSHAlgorithm {
+  /// Post-quantum hybrid of ML-KEM-768 and X25519
+  /// (draft-ietf-sshm-mlkem-hybrid-kex), OpenSSH's default since 10.0. Its
+  /// shared secret is encoded as a string rather than an mpint. Client side
+  /// only. (SecureShell Go.)
+  static const mlkem768x25519 = SSHKexType._(
+    name: 'mlkem768x25519-sha256',
+    digestFactory: digestSha256,
+    isPostQuantum: true,
+  );
+
   static const x25519 = SSHKexType._(
     name: 'curve25519-sha256@libssh.org',
     digestFactory: digestSha256,
@@ -62,6 +72,7 @@ class SSHKexType extends SSHAlgorithm {
     required this.name,
     required this.digestFactory,
     this.isGroupExchange = false,
+    this.isPostQuantum = false,
   });
 
   /// The name of the algorithm. For example, `"ecdh-sha2-nistp256"`.
@@ -71,6 +82,10 @@ class SSHKexType extends SSHAlgorithm {
   final Digest Function() digestFactory;
 
   final bool isGroupExchange;
+
+  /// Whether the exchange resists a quantum adversary recording the session
+  /// today (a "harvest now, decrypt later" attack). (SecureShell Go.)
+  final bool isPostQuantum;
 
   Digest createDigest() => digestFactory();
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
+import 'package:dartssh2/src/algorithm/ssh_kex_type.dart';
 import 'package:dartssh2/src/http/http_client.dart';
 import 'package:dartssh2/src/sftp/sftp_client.dart';
 import 'package:dartssh2/src/forward/dynamic_forward.dart';
@@ -430,6 +431,12 @@ class SSHClient {
   ///
   /// Meaningless before the first key exchange completes.
   bool get strictKex => _transport.strictKex;
+
+  /// The key exchange algorithm of the last completed key exchange, or
+  /// `null` before the first one completes; see
+  /// [SSHTransport.negotiatedKex]. [SSHKexType.isPostQuantum] is true for
+  /// [SSHKexType.mlkem768x25519]. (SecureShell Go.)
+  SSHKexType? get negotiatedKex => _transport.negotiatedKex;
 
   /// The signature algorithms the server accepts for `publickey`
   /// authentication, taken from the `server-sig-algs` extension of

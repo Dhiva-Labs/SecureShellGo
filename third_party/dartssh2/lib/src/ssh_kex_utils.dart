@@ -40,8 +40,10 @@ abstract class SSHKexUtils {
     required Uint8List hostKey,
     required Uint8List clientPublicKey,
     required Uint8List serverPublicKey,
-    required BigInt sharedSecret,
+    BigInt? sharedSecret,
+    Uint8List? sharedSecretString,
   }) {
+    _checkSharedSecret(sharedSecret, sharedSecretString);
     final writer = SSHMessageWriter();
     writer.writeUtf8(clientVersion);
     writer.writeUtf8(serverVersion);
@@ -59,7 +61,7 @@ abstract class SSHKexUtils {
 
     writer.writeString(clientPublicKey);
     writer.writeString(serverPublicKey);
-    writer.writeMpint(sharedSecret);
+    _writeSharedSecret(writer, sharedSecret, sharedSecretString);
 
     final message = writer.takeBytes();
     digest.update(message, 0, message.length);
@@ -69,19 +71,26 @@ abstract class SSHKexUtils {
   }
 
   /// Derive various keys from the exchange hash.
+  ///
+  /// Exactly one of [sharedSecret] and [sharedSecretString] is given: the
+  /// classic exchanges' K is an mpint, the hybrid post-quantum ones' a
+  /// string (draft-ietf-sshm-mlkem-hybrid-kex). The same applies to
+  /// [computeExchangeHash].
   static Uint8List deriveKey({
     required Digest digest,
-    required BigInt sharedSecret,
+    BigInt? sharedSecret,
+    Uint8List? sharedSecretString,
     required Uint8List exchangeHash,
     required SSHDeriveKeyType keyType,
     required Uint8List sessionId,
     required int keySize,
   }) {
+    _checkSharedSecret(sharedSecret, sharedSecretString);
     final result = BytesBuilder(copy: false);
 
     while (result.length < keySize) {
       final writer = SSHMessageWriter();
-      writer.writeMpint(sharedSecret);
+      _writeSharedSecret(writer, sharedSecret, sharedSecretString);
       writer.writeBytes(exchangeHash);
       if (result.isEmpty) {
         writer.writeUint8(keyType.magicChar);
@@ -99,6 +108,26 @@ abstract class SSHKexUtils {
     }
 
     return Uint8List.sublistView(result.takeBytes(), 0, keySize);
+  }
+
+  static void _checkSharedSecret(BigInt? mpint, Uint8List? string) {
+    if ((mpint == null) == (string == null)) {
+      throw ArgumentError(
+        'Exactly one of sharedSecret and sharedSecretString must be given',
+      );
+    }
+  }
+
+  static void _writeSharedSecret(
+    SSHMessageWriter writer,
+    BigInt? mpint,
+    Uint8List? string,
+  ) {
+    if (string != null) {
+      writer.writeString(string);
+    } else {
+      writer.writeMpint(mpint!);
+    }
   }
 }
 
