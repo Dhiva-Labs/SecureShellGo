@@ -39,6 +39,7 @@ import '../widgets/host_key_dialog.dart';
 import '../widgets/login_prompt_dialog.dart';
 import '../widgets/host_list_presentation.dart';
 import '../widgets/quick_connect_bar.dart';
+import '../widgets/secure_screen.dart';
 import '../widgets/welcome_panel.dart';
 import '../widgets/snippet_picker.dart' show runSnippetOnSession;
 import 'assistant_chat_screen.dart';
@@ -430,15 +431,17 @@ class _HostListScreenState extends State<HostListScreen> {
 
     await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => HostEditScreen(
-          hostStore: widget.hostStore,
-          credentialStore: widget.credentialStore,
-          sshService: widget.sshService,
-          settingsStore: widget.settingsStore,
-          sessions: widget.sessions,
-          host: host,
-          template: template,
-          aiBridgeAvailable: widget.bridge != null,
+        builder: (_) => SecureScreen(
+          child: HostEditScreen(
+            hostStore: widget.hostStore,
+            credentialStore: widget.credentialStore,
+            sshService: widget.sshService,
+            settingsStore: widget.settingsStore,
+            sessions: widget.sessions,
+            host: host,
+            template: template,
+            aiBridgeAvailable: widget.bridge != null,
+          ),
         ),
       ),
     );
