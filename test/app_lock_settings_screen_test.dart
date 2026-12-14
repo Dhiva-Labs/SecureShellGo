@@ -17,6 +17,7 @@ import 'package:secure_shell_go/services/tunnel_store.dart';
 import 'package:secure_shell_go/theme.dart';
 
 import 'app_lock_passcode_test.dart' show MemoryStorage, NoReader, storeOn;
+import 'support/temp_dir.dart';
 
 class AndroidLike implements AppLockAuthenticator, AppLockMethodsProvider {
   AndroidLike(this.found);
@@ -44,7 +45,7 @@ void main() {
   tearDown(() async {
     debugDefaultTargetPlatformOverride = null;
     store.dispose();
-    if (await dir.exists()) await dir.delete(recursive: true);
+    await deleteTempDir(dir);
   });
 
   Future<void> show(WidgetTester tester, AppLockController lock) async {

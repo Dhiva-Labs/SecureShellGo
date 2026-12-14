@@ -19,6 +19,7 @@ import 'package:secure_shell_go/widgets/host_list_presentation.dart';
 import 'package:secure_shell_go/widgets/welcome_panel.dart';
 
 import 'support/settle.dart';
+import 'support/temp_dir.dart';
 
 class _MemoryBackend implements SecureStorageBackend {
   final Map<String, String> data = {};
@@ -342,7 +343,7 @@ void main() {
 
     tearDown(() async {
       settings.dispose();
-      if (await dir.exists()) await dir.delete(recursive: true);
+      await deleteTempDir(dir);
     });
 
     Future<void> pumpList(

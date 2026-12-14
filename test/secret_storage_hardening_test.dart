@@ -13,6 +13,7 @@ import 'package:secure_shell_go/services/secure_storage_backend.dart';
 import 'package:secure_shell_go/services/vault_lock_watch.dart';
 
 import 'vault_fixture.dart';
+import 'support/temp_dir.dart';
 
 /// A keyring over a map, with switches for the ways a real one fails.
 class _Keyring implements SecureStorageBackend {
@@ -109,7 +110,7 @@ void main() {
   });
 
   tearDown(() async {
-    if (await dir.exists()) await dir.delete(recursive: true);
+    await deleteTempDir(dir);
   });
 
   group('snap: a missing keyring is a disconnected plug, not a vault', () {

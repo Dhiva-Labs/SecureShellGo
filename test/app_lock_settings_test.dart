@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secure_shell_go/models/app_settings.dart';
 import 'package:secure_shell_go/services/settings_store.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   test('basic biometrics are off unless asked for', () {
@@ -38,7 +39,7 @@ void main() {
 
   test('the store persists it across a reload', () async {
     final dir = await Directory.systemTemp.createTemp('app_lock_settings');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() => deleteTempDir(dir));
     final file = File('${dir.path}/settings.json');
 
     final first = SettingsStore(file: file);
