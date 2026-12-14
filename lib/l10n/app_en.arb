@@ -2841,6 +2841,46 @@
   "@sessionUploadFiles": {
     "description": "Session screen: overflow-menu item that picks files on this device to upload, then opens the file browser to choose the folder they go to."
   },
+  "connectionSecurityTitle": "Connection security",
+  "@connectionSecurityTitle": {
+    "description": "Connection security dialog: title."
+  },
+  "connectionSecurityPostQuantum": "Post-quantum protected",
+  "@connectionSecurityPostQuantum": {
+    "description": "Connection security dialog: status line when the key exchange is post-quantum."
+  },
+  "connectionSecurityNotPostQuantum": "Not post-quantum",
+  "@connectionSecurityNotPostQuantum": {
+    "description": "Connection security dialog: status line when the key exchange is not post-quantum."
+  },
+  "connectionSecurityLegacy": "Legacy algorithms are allowed for this host",
+  "@connectionSecurityLegacy": {
+    "description": "Connection security dialog: warning shown when the host allows legacy algorithms."
+  },
+  "connectionSecurityKex": "Key exchange",
+  "@connectionSecurityKex": {
+    "description": "Connection security dialog: label for the negotiated key exchange algorithm."
+  },
+  "connectionSecurityHostKey": "Host key",
+  "@connectionSecurityHostKey": {
+    "description": "Connection security dialog: label for the host key type."
+  },
+  "connectionSecurityFingerprint": "Fingerprint",
+  "@connectionSecurityFingerprint": {
+    "description": "Connection security dialog: label for the host key SHA256 fingerprint."
+  },
+  "connectionSecurityExplainPostQuantum": "Traffic recorded today can't be decrypted later by a quantum computer.",
+  "@connectionSecurityExplainPostQuantum": {
+    "description": "Connection security dialog: explainer when the session is post-quantum."
+  },
+  "connectionSecurityExplainClassic": "This server doesn't offer a post-quantum key exchange. Updating it to OpenSSH 9.9 or later enables mlkem768x25519-sha256.",
+  "@connectionSecurityExplainClassic": {
+    "description": "Connection security dialog: explainer when the server offers no post-quantum key exchange."
+  },
+  "connectionSecurityClose": "Close",
+  "@connectionSecurityClose": {
+    "description": "Connection security dialog: close button."
+  },
   "filesHideBrowser": "Hide file browser",
   "@filesHideBrowser": {
     "description": "File browser toolbar, beside or below the terminal on a wide window: tooltip of the button that hides the file browser so the terminal takes the whole page. The app bar's \"Show files beside the terminal\" button brings it back."

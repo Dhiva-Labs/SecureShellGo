@@ -6,6 +6,7 @@ import 'package:dartssh2/dartssh2.dart';
 
 import '../models/host.dart';
 import '../models/known_host.dart';
+import 'connection_security.dart';
 import 'diagnostics_log.dart';
 import 'host_field_input.dart';
 import 'host_key_policy.dart';
@@ -344,6 +345,10 @@ class SshJumpLink {
 abstract class SessionTransport {
   Host get host;
 
+  /// What this connection negotiated, or null when unknown (a fake, or no
+  /// key exchange has completed yet).
+  ConnectionSecurity? get connectionSecurity => null;
+
   /// Completes when the transport goes away for any reason.
   Future<void> get done;
 
@@ -472,6 +477,16 @@ class SshConnection implements SessionTransport {
   final Host host;
 
   final SSHSocket socket;
+
+  /// The final hop's key exchange and host key; through a jump host that is
+  /// this client, not a bastion's.
+  @override
+  ConnectionSecurity? get connectionSecurity => ConnectionSecurity.fromKex(
+        client.negotiatedKex,
+        legacyAlgorithms: host.legacyAlgorithms,
+        hostKeyType: hostKey?.keyType,
+        hostKeyFingerprint: hostKey?.fingerprint,
+      );
 
   /// When bytes last arrived from the server, or null before any have.
   ///
