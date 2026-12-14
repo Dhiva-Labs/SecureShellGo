@@ -3,6 +3,7 @@ package com.dhivalabs.secure_shell_go
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
@@ -28,6 +29,8 @@ import io.flutter.plugin.common.MethodChannel
  *  - **API 30+** — [BiometricPrompt] with
  *    `setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)`. One
  *    sheet, fingerprint or face with PIN/pattern/password behind it.
+ *    With the opt-in `allowBasicBiometrics`, `BIOMETRIC_WEAK` replaces
+ *    `BIOMETRIC_STRONG`, which lets Class 2 face unlock in.
  *  - **API 28–29** — the same prompt with the deprecated
  *    `setDeviceCredentialAllowed(true)`, which is the only way to get the
  *    credential fallback on those two levels.
@@ -106,7 +109,11 @@ class AppLockBridge(private val activity: Activity) :
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "support" -> result.success(support())
-            "authenticate" -> authenticate(result)
+            "authenticate" -> authenticate(
+                result,
+                call.argument<Boolean>("allowBasicBiometrics") ?: false,
+            )
+            "methods" -> result.success(methods())
             "setSecure" -> {
                 setSecure(call.argument<Boolean>("enabled") ?: false)
                 result.success(null)
@@ -127,7 +134,30 @@ class AppLockBridge(private val activity: Activity) :
         return if (keyguard.isDeviceSecure) "available" else "noDeviceCredential"
     }
 
-    private fun authenticate(result: MethodChannel.Result) {
+    /**
+     * The unlock hardware this phone has, as the names `app_lock.dart`
+     * parses. A separate call so that [support]'s answer stays the plain
+     * string older Dart code expects. `FEATURE_FACE` and `FEATURE_IRIS` only
+     * exist from API 29.
+     */
+    private fun methods(): List<String> {
+        val pm = activity.packageManager
+        val found = mutableListOf<String>()
+        if (pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)) {
+            found.add("fingerprint")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (pm.hasSystemFeature(PackageManager.FEATURE_FACE)) {
+                found.add("face")
+            }
+            if (pm.hasSystemFeature(PackageManager.FEATURE_IRIS)) {
+                found.add("iris")
+            }
+        }
+        return found
+    }
+
+    private fun authenticate(result: MethodChannel.Result, allowBasic: Boolean) {
         if (pending != null) {
             // Already showing. Answering `cancelled` keeps the Dart side's
             // accounting honest — nothing was tried, so nothing failed.
@@ -144,7 +174,7 @@ class AppLockBridge(private val activity: Activity) :
         sawRejection = false
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            showBiometricPrompt(keyguard)
+            showBiometricPrompt(keyguard, allowBasic)
         } else {
             showConfirmCredential(keyguard)
         }
@@ -157,7 +187,7 @@ class AppLockBridge(private val activity: Activity) :
      * such failure drops to [showConfirmCredential] instead, which checks the
      * same PIN, pattern or password on every API level.
      */
-    private fun showBiometricPrompt(keyguard: KeyguardManager) {
+    private fun showBiometricPrompt(keyguard: KeyguardManager, allowBasic: Boolean) {
         val signal = CancellationSignal()
         cancellationSignal = signal
 
@@ -166,9 +196,17 @@ class AppLockBridge(private val activity: Activity) :
             .setDescription("Your sessions and tunnels are still running.")
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Class 2 ("weak") biometrics, which is what many phones' camera
+            // face unlock is rated, only when the user opted in: a photo is
+            // likelier to fool one. Strong is a subset of weak, so this
+            // widens the set rather than swapping it.
+            val biometric = if (allowBasic) {
+                BiometricManager.Authenticators.BIOMETRIC_WEAK
+            } else {
+                BiometricManager.Authenticators.BIOMETRIC_STRONG
+            }
             builder.setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+                biometric or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
             )
         } else {
             // API 28–29: the only route to a credential fallback. Deprecated

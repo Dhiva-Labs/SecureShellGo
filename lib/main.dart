@@ -321,7 +321,7 @@ class _SecureShellGoAppState extends State<SecureShellGoApp> {
   // is deliberate: locking the screen must not be able to disconnect anything
   // or delete anything. See `app_lock_controller.dart`.
   late final AppLockController _appLock = AppLockController(
-    authenticator: createDefaultAppLockAuthenticator(),
+    authenticator: createDefaultAppLockAuthenticator(storage: _secureStorage),
     secureDisplay: SecureDisplayCoordinator.shared,
   );
 

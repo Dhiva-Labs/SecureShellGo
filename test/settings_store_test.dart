@@ -548,6 +548,7 @@ void main() {
       collapsedGroups: {'Prod'},
       appLockEnabled: true,
       appLockTimeout: AppLockTimeout.fifteenMinutes,
+      appLockAllowBasicBiometrics: true,
       scrollbackLines: 50000,
       cursorStyle: TerminalCursorStyle.bar,
       cursorBlink: true,
