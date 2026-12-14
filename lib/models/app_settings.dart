@@ -185,6 +185,7 @@ class AppSettings {
     this.collapsedGroups = const <String>{},
     this.appLockEnabled = false,
     this.appLockTimeout = AppLockTimeout.oneMinute,
+    this.appLockAllowBasicBiometrics = false,
     this.scrollbackLines = defaultScrollbackLines,
     this.cursorStyle = TerminalCursorStyle.block,
     this.cursorBlink = false,
@@ -259,6 +260,12 @@ class AppSettings {
   final bool appLockEnabled;
 
   final AppLockTimeout appLockTimeout;
+
+  /// Android: also accept Class 2 ("weak") biometrics, which is what many
+  /// phones' camera-only face unlock is rated, instead of only strong ones.
+  /// Off by default, because a weak face unlock is easier to fool with a
+  /// photo. Only has an effect on API 30 and later.
+  final bool appLockAllowBasicBiometrics;
 
   /// Lines of terminal history kept per session; see [scrollbackChoices].
   final int scrollbackLines;
@@ -421,6 +428,7 @@ class AppSettings {
     Set<String>? collapsedGroups,
     bool? appLockEnabled,
     AppLockTimeout? appLockTimeout,
+    bool? appLockAllowBasicBiometrics,
     int? scrollbackLines,
     TerminalCursorStyle? cursorStyle,
     bool? cursorBlink,
@@ -456,6 +464,8 @@ class AppSettings {
       collapsedGroups: collapsedGroups ?? this.collapsedGroups,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       appLockTimeout: appLockTimeout ?? this.appLockTimeout,
+      appLockAllowBasicBiometrics:
+          appLockAllowBasicBiometrics ?? this.appLockAllowBasicBiometrics,
       scrollbackLines: _validScrollback(scrollbackLines ?? this.scrollbackLines),
       cursorStyle: cursorStyle ?? this.cursorStyle,
       cursorBlink: cursorBlink ?? this.cursorBlink,
@@ -510,6 +520,7 @@ class AppSettings {
         'collapsedGroups': collapsedGroups.toList(),
         'appLockEnabled': appLockEnabled,
         'appLockTimeout': appLockTimeout.name,
+        'appLockAllowBasicBiometrics': appLockAllowBasicBiometrics,
         'scrollbackLines': scrollbackLines,
         'cursorStyle': cursorStyle.name,
         'cursorBlink': cursorBlink,
@@ -572,6 +583,8 @@ class AppSettings {
       appLockTimeout: AppLockTimeout.fromName(
         json['appLockTimeout'] as String?,
       ),
+      appLockAllowBasicBiometrics:
+          json['appLockAllowBasicBiometrics'] == true,
       // Everything below is absent from a settings.json written before
       // 1.5, and reads as what the app did then.
       scrollbackLines: _validScrollback(

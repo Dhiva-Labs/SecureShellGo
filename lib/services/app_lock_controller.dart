@@ -158,6 +158,18 @@ class AppLockController {
   bool isInCooldown() => _state.isInCooldown(_now());
   Duration cooldownRemaining() => _state.cooldownRemaining(_now());
 
+  /// The passcode half, where the platform has one (Linux), else null.
+  PasscodeAppLock? get passcodeLock => switch (_authenticator) {
+    final PasscodeAppLock lock => lock,
+    _ => null,
+  };
+
+  /// The unlock hardware to name in Settings; empty where unknown.
+  Future<List<AppLockMethod>> methods() => switch (_authenticator) {
+    final AppLockMethodsProvider provider => provider.methods(),
+    _ => Future.value(const <AppLockMethod>[]),
+  };
+
   /// Whether this device can back the lock, for the Settings row that has to
   /// decide between offering the toggle and explaining why it cannot.
   Future<AppLockSupport> support() => _authenticator.support();
@@ -192,6 +204,10 @@ class AppLockController {
     final was = _enabled;
     _enabled = settings.appLockEnabled;
     _timeout = settings.appLockTimeout;
+    final authenticator = _authenticator;
+    if (authenticator is AppLockSettingsAware) {
+      (authenticator as AppLockSettingsAware).applySettings(settings);
+    }
     if (was != _enabled) {
       // Tied to the setting, not to the gate being up: see
       // [AppLockAuthenticator.setSecureDisplay] for why the screenshot flag
@@ -261,21 +277,26 @@ class AppLockController {
       return AppLockOutcome.unavailable;
     }
 
+    // Something else settled the gate while the prompt was up — a passcode
+    // typed beside a fingerprint wait, or the lock switched off. That answer
+    // stands; this one must not put the gate back.
+    if (_state.phase != AppLockPhase.authenticating) return outcome;
+    _apply(outcome);
+    return outcome;
+  }
+
+  /// Moves the state for one settled attempt.
+  void _apply(AppLockOutcome outcome) {
     switch (outcome) {
       case AppLockOutcome.success:
         _backgroundedAt = null;
         _emit(const AppLockState());
       case AppLockOutcome.failed:
-        final attempts = _state.failedAttempts + 1;
-        final blocks = attempts ~/ attemptsBeforeCooldown;
-        final hitLimit = attempts % attemptsBeforeCooldown == 0;
-        _emit(_state.copyWith(
-          phase: AppLockPhase.locked,
-          failedAttempts: attempts,
-          cooldownUntil: hitLimit
-              ? _now().add(_cooldownFor(blocks))
-              : _state.cooldownUntil,
-        ));
+        _registerFailure(
+          _state.phase == AppLockPhase.authenticating
+              ? AppLockPhase.locked
+              : _state.phase,
+        );
       case AppLockOutcome.cancelled:
         // Backing out of the sheet is not a guess. The gate stays up, the
         // counter stays put.
@@ -292,7 +313,70 @@ class AppLockController {
           failedAttempts: 0,
         ));
     }
+  }
+
+  void _registerFailure(AppLockPhase phase) {
+    final attempts = _state.failedAttempts + 1;
+    final blocks = attempts ~/ attemptsBeforeCooldown;
+    final hitLimit = attempts % attemptsBeforeCooldown == 0;
+    _emit(
+      _state.copyWith(
+        phase: phase,
+        failedAttempts: attempts,
+        cooldownUntil: hitLimit
+            ? _now().add(_cooldownFor(blocks))
+            : _state.cooldownUntil,
+      ),
+    );
+  }
+
+  bool _checkingPasscode = false;
+
+  /// Checks a passcode typed into the gate and applies the result, with the
+  /// same cooldown as any other failed attempt.
+  ///
+  /// May be called while a fingerprint wait is on screen: the two run side by
+  /// side, whichever answers first settles the gate, and a passcode that
+  /// opens it — or a failure that starts a cooldown — also ends the wait.
+  /// Returns [AppLockOutcome.cancelled] if there is no passcode lock, the gate
+  /// is not up, or another check is still running; [AppLockOutcome.failed]
+  /// without counting if a cooldown is in force.
+  Future<AppLockOutcome> submitPasscode(String passcode) async {
+    final lock = passcodeLock;
+    if (!_state.isLocked) return AppLockOutcome.success;
+    if (lock == null || _checkingPasscode) return AppLockOutcome.cancelled;
+    if (_state.isInCooldown(_now())) return AppLockOutcome.failed;
+
+    _checkingPasscode = true;
+    AppLockOutcome outcome;
+    try {
+      outcome = await lock.checkPasscode(passcode);
+    } catch (_) {
+      // Stay locked: a store that throws is not one that has no passcode.
+      outcome = AppLockOutcome.cancelled;
+    } finally {
+      _checkingPasscode = false;
+    }
+    if (!_state.isLocked) return outcome;
+
+    final wasWaiting = _state.phase == AppLockPhase.authenticating;
+    switch (outcome) {
+      case AppLockOutcome.failed:
+        _registerFailure(_state.phase);
+        if (_state.isInCooldown(_now())) unawaited(lock.cancelFingerprint());
+      case AppLockOutcome.success || AppLockOutcome.unavailable:
+        unawaited(lock.cancelFingerprint());
+        _apply(outcome);
+      case AppLockOutcome.cancelled || AppLockOutcome.lockedOut:
+        if (!wasWaiting) _apply(AppLockOutcome.cancelled);
+    }
     return outcome;
+  }
+
+  /// Ends a fingerprint wait, for when the app goes to the background.
+  void cancelPending() {
+    final lock = passcodeLock;
+    if (lock != null) unawaited(lock.cancelFingerprint());
   }
 
   /// Doubling backoff, capped. [blocks] is how many full runs of

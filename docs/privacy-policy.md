@@ -641,7 +641,7 @@ send there.
 | `FOREGROUND_SERVICE_SPECIAL_USE` | The type of that service on Android 14 and later: keeping an interactive terminal session connected, which has no fixed end. |
 | `FOREGROUND_SERVICE_DATA_SYNC` | The type of the same service on Android 10 to 13, and on Android 14 and later if Android refuses the special-use type. |
 | `POST_NOTIFICATIONS` | To show that ongoing notification. Asked for the first time you open a session, never at launch. If you decline, the notification is hidden and the session still works. |
-| `USE_BIOMETRIC` | For the optional app lock. Android shows its own fingerprint, face or screen-lock prompt, and the app learns only whether you passed. The app never sees or stores fingerprint or face data. Granted at install, with no prompt. |
+| `USE_BIOMETRIC` | For the optional app lock. Android shows its own fingerprint, face or screen-lock prompt, and the app learns only whether you passed. The app never sees or stores fingerprint or face data. An optional setting also accepts face unlock that Android rates as basic. Granted at install, with no prompt. |
 | `WRITE_EXTERNAL_STORAGE`, Android 9 and older only | To save downloads into the shared Downloads folder on those versions. Android 10 and newer need no storage permission for this, and the app does not ask for one. |
 
 While the app lock is on, the app also tells Android to keep its screen out
@@ -652,8 +652,16 @@ while they are open, even with the app lock off.
 ## Windows, Linux and macOS
 
 - **App lock on Windows** uses Windows Hello (your PIN, fingerprint or face).
-  Windows shows the prompt, and the app learns only whether you passed. App
-  lock is not available on Linux or macOS.
+  Windows shows the prompt, and the app learns only whether you passed.
+- **App lock on Linux** uses a passcode you set in the app. The app keeps
+  only a salted Argon2id hash of it, in your desktop keyring with your saved
+  credentials (or in the encrypted file described above where there is no
+  keyring), never the passcode itself. If fprintd is installed and you have
+  enrolled a fingerprint, you can also unlock by touching the reader: the app
+  asks the system's fprintd service and gets back only match or no match, and
+  never sees any fingerprint data. In a snap or Flatpak, which cannot reach
+  fprintd, only the passcode is offered.
+- **App lock is not available on macOS.**
 - **Pairing an AI assistant** (the AI Bridge's local channel and launcher) is
   available on Windows and Linux only; the macOS app never starts it. The
   built-in assistant, per-server AI access and the activity log are available

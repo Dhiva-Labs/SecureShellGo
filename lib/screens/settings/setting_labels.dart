@@ -96,5 +96,6 @@ extension AppLockSetupText on AppLockSetup {
   String textIn(AppLocalizations l10n) => switch (this) {
         AppLockSetup.windowsHello => l10n.settingsAppLockSetupWindows,
         AppLockSetup.screenLock => l10n.settingsAppLockSetupDevice,
+        AppLockSetup.passcode => l10n.settingsAppLockSetupPasscode,
       };
 }

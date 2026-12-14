@@ -217,6 +217,33 @@ class BackupCrypto {
     }
   }
 
+  /// Argon2id of [passphrase] under [salt], at [params]'s costs, returning
+  /// [keyLength] bytes.
+  ///
+  /// The same primitive, parameters and isolate hop [encrypt] uses, exposed
+  /// for the one other place the app stores something derived from a
+  /// passphrase: the Linux app-lock passcode (`app_lock_passcode.dart`),
+  /// which keeps a salted hash of it rather than a second KDF
+  /// implementation. Only Argon2id: this is not a way into the PBKDF2
+  /// fallback.
+  static Future<Uint8List> argon2idHash({
+    required String passphrase,
+    required Uint8List salt,
+    BackupKdfParams params = const BackupKdfParams.argon2id(),
+    bool useIsolate = true,
+  }) {
+    final request = _KdfRequest(
+      kdfId: kdfArgon2id,
+      memoryKiB: params.memoryKiB,
+      iterations: params.iterations,
+      lanes: params.lanes,
+      salt: salt,
+      passphrase: passphrase,
+    );
+    if (!useIsolate) return Future<Uint8List>.value(_runKdf(request));
+    return Isolate.run(() => _runKdf(request));
+  }
+
   /// [count] bytes from [Random.secure].
   static Uint8List randomBytes(int count) {
     final bytes = Uint8List(count);
