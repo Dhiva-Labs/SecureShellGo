@@ -108,7 +108,7 @@ written to disk. They never go into the files listed above.
 | Android | Encrypted with a key held in the Android Keystore. On most devices that key stays in dedicated security hardware and cannot be exported. |
 | Windows | Encrypted with Windows Data Protection (DPAPI), which ties them to your Windows account, in a file in the data folder above. |
 | Linux | Your desktop keyring (GNOME Keyring, KWallet or another Secret Service provider), which encrypts them with your login password. |
-| Linux without a keyring | If no keyring has ever worked on this computer, the app keeps credentials in an encrypted file (`secrets.ssgvault`, AES-256-GCM) in the data folder, with its key in `device_vault.key` beside it, readable only by your user account. This protects them from other user accounts on the computer, but not from programs running as you. If a keyring has worked here before and is only locked, the app refuses to save and asks you to unlock it instead. |
+| Linux without a keyring | If no keyring has ever worked on this computer, the app keeps credentials in an encrypted file (`secrets.ssgvault`, AES-256-GCM) in the data folder, with its key in `device_vault.key` beside it, readable only by your user account. This protects them from other user accounts on the computer, but not from programs running as you. If a keyring has worked here before and is only locked, the app refuses to save and asks you to unlock it instead. If a keyring becomes available later, the app moves the credentials from that file into it at startup, checks each one, and only then deletes the file and `device_vault.key`; if anything fails it leaves the file as it was. A vault protected by a passphrase you set is never moved automatically. Settings shows which of these is in use. |
 | macOS | Your login Keychain. |
 
 On Linux the key that seals `known_hosts.json` is also kept in the keyring.
@@ -628,7 +628,8 @@ send there.
   they name, never your private key files. Private key files are read only
   when you pick one.
 - **The clipboard** is read only when you paste, and written only when you
-  copy.
+  copy. A pairing token you copy is removed from the clipboard again after
+  one minute, if it is still what the clipboard holds.
 
 ## Android permissions, and why
 
@@ -644,7 +645,9 @@ send there.
 | `WRITE_EXTERNAL_STORAGE`, Android 9 and older only | To save downloads into the shared Downloads folder on those versions. Android 10 and newer need no storage permission for this, and the app does not ask for one. |
 
 While the app lock is on, the app also tells Android to keep its screen out
-of screenshots and out of the recent-apps preview.
+of screenshots and out of the recent-apps preview. Screens that show a secret
+(pairing a phone or an assistant, backup and vault passphrases) do the same
+while they are open, even with the app lock off.
 
 ## Windows, Linux and macOS
 
@@ -658,8 +661,11 @@ of screenshots and out of the recent-apps preview.
 - **The Linux snap** reaches your keyring through the
   `password-manager-service` interface, which snapd does not connect
   automatically (`sudo snap connect secureshellgo:password-manager-service`).
-  Until it is connected, the snap cannot see a keyring, and it uses the
-  encrypted file described above for credentials.
+  Until it is connected, the snap cannot see a keyring, so it will not save a
+  credential and shows that command instead of quietly keeping the credential
+  in a file. A snap that already has an encrypted file from an earlier version
+  keeps using it, and moves it into the keyring once the interface is
+  connected.
 
 ## Third-party software
 

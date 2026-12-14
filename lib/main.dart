@@ -11,6 +11,9 @@ import 'screens/remote_desktop_launch.dart';
 import 'services/app_lock.dart';
 import 'services/app_data_paths.dart';
 import 'services/app_lock_controller.dart';
+import 'services/secure_display_coordinator.dart';
+import 'services/vault_lock_watch.dart';
+import 'screens/settings/secret_storage_row.dart';
 import 'services/backup_service.dart';
 import 'services/bookmark_store.dart';
 import 'services/assistant/assistant_service.dart';
@@ -110,8 +113,11 @@ class _SecureShellGoAppState extends State<SecureShellGoApp> {
   // the known-hosts seal both ask, to tell "locked for now" from "never had
   // one". One instance, so what one of them learns the other knows.
   late final SecureStorageState _storageState = SecureStorageState();
-  late final SecureStorageBackend _secureStorage =
+  late final CompositeSecureStorageBackend _secureStorage =
       CompositeSecureStorageBackend(
+    log: (message) => unawaited(
+      DiagnosticsLog.instance.record(message, null, source: 'Secret storage'),
+    ),
     keyring: _keyring,
     vault: _secretVault,
     keyringAvailable: _keyring.isAvailable,
@@ -316,11 +322,15 @@ class _SecureShellGoAppState extends State<SecureShellGoApp> {
   // or delete anything. See `app_lock_controller.dart`.
   late final AppLockController _appLock = AppLockController(
     authenticator: createDefaultAppLockAuthenticator(),
+    secureDisplay: SecureDisplayCoordinator.shared,
   );
 
   /// Feeds settings changes to the lock, so toggling it in Settings takes
   /// effect without the settings screen having to know the controller exists.
   StreamSubscription<AppSettings>? _settingsWatch;
+
+  /// Seals the secret vault when the app lock goes up.
+  VaultLockWatch? _vaultLockWatch;
 
   /// Keeps the diagnostics log on or off with its setting.
   StreamSubscription<AppSettings>? _diagnosticsWatch;
@@ -523,6 +533,14 @@ class _SecureShellGoAppState extends State<SecureShellGoApp> {
     // not show a spinner on a cold start.
     _knownHosts.ensureLoaded();
     _hostStore.ensureLoaded();
+    _vaultLockWatch = VaultLockWatch(
+      changes: _appLock.changes,
+      lockVault: _secureStorage.lockVault,
+    );
+    // A device-key vault made when there was no keyring moves into one that
+    // has turned up since; a no-op for everyone else.
+    unawaited(_secureStorage.migrateVaultToKeyring());
+    SecretStorageRow.describe = _secureStorage.describeStorage;
     // Reads the assistant's saved key (never asking for anything), which
     // also teaches the log scrubber the key before anything can log it.
     // After the settings are read: before that they say the assistant is
@@ -598,6 +616,7 @@ class _SecureShellGoAppState extends State<SecureShellGoApp> {
     unawaited(_desktopHost?.dispose());
     _assistant.dispose();
     unawaited(_bridge.dispose().whenComplete(_bridgeAudit.dispose));
+    unawaited(_vaultLockWatch?.dispose());
     unawaited(_settingsWatch?.cancel());
     unawaited(_diagnosticsWatch?.cancel());
     unawaited(_themeWatch?.cancel());

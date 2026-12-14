@@ -613,6 +613,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('pair-phone-copy')));
       await tester.pumpAndSettle();
       expect(clipboard, 'tok-secret-1');
+      expect(find.text('Copied — clears in 1 minute'), findsOneWidget);
+      // Lets the clipboard clear timer run out (see sensitive_clipboard_test).
+      await tester.pump(const Duration(seconds: 61));
 
       // Leaving by the system back asks first; Stay keeps the token.
       await tester.binding.handlePopRoute();

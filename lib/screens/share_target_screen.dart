@@ -14,6 +14,7 @@ import '../services/ssh_service.dart';
 import '../theme.dart';
 import '../widgets/host_key_dialog.dart';
 import '../widgets/login_prompt_dialog.dart';
+import '../widgets/secure_screen.dart';
 import 'host_edit_screen.dart';
 
 /// Where a file shared from another app is going.
@@ -171,13 +172,15 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
   Future<void> _editHost(Host host) async {
     await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => HostEditScreen(
-          hostStore: widget.hostStore,
-          credentialStore: widget.credentialStore,
-          sshService: widget.sshService,
-          settingsStore: widget.settingsStore,
-          sessions: widget.sessions,
-          host: host,
+        builder: (_) => SecureScreen(
+          child: HostEditScreen(
+            hostStore: widget.hostStore,
+            credentialStore: widget.credentialStore,
+            sshService: widget.sshService,
+            settingsStore: widget.settingsStore,
+            sessions: widget.sessions,
+            host: host,
+          ),
         ),
       ),
     );

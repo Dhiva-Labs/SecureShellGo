@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../services/diagnostics_log.dart';
+import 'secure_screen.dart';
 
 /// Asks for the passphrase of an existing credential vault, or null if the
 /// user backed out.
@@ -49,7 +50,10 @@ class _UnlockVaultDialogState extends State<_UnlockVaultDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SecureScreen(child: _buildSecure(context));
+
+  Widget _buildSecure(BuildContext context) {
     final l10n = context.l10n;
     return AlertDialog(
       title: Text(l10n.vaultUnlockTitle),

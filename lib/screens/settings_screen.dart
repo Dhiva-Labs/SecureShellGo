@@ -28,6 +28,7 @@ import 'settings/diagnostics_section.dart';
 import 'settings/editor_section.dart';
 import 'settings/input_section.dart';
 import 'settings/language_section.dart';
+import 'settings/secret_storage_row.dart';
 import 'settings/setting_labels.dart';
 import 'settings/settings_section.dart';
 import 'settings/terminal_section.dart';
@@ -530,6 +531,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _openKnownHosts,
               ),
+              const SecretStorageRow(),
               if (widget.backupService != null)
                 ListTile(
                   leading: const Icon(Icons.archive_outlined),
