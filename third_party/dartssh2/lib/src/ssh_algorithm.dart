@@ -57,6 +57,8 @@ class SSHAlgorithms {
   const SSHAlgorithms({
     this.kex = const [
       SSHKexType.mlkem768x25519,
+      SSHKexType.sntrup761x25519,
+      SSHKexType.sntrup761x25519OpenSSH,
       SSHKexType.x25519Rfc,
       SSHKexType.x25519,
       SSHKexType.nistp521,

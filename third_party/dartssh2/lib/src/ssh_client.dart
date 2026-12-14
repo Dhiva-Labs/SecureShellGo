@@ -435,7 +435,8 @@ class SSHClient {
   /// The key exchange algorithm of the last completed key exchange, or
   /// `null` before the first one completes; see
   /// [SSHTransport.negotiatedKex]. [SSHKexType.isPostQuantum] is true for
-  /// [SSHKexType.mlkem768x25519]. (SecureShell Go.)
+  /// [SSHKexType.mlkem768x25519], [SSHKexType.sntrup761x25519] and
+  /// [SSHKexType.sntrup761x25519OpenSSH]. (SecureShell Go.)
   SSHKexType? get negotiatedKex => _transport.negotiatedKex;
 
   /// The signature algorithms the server accepts for `publickey`

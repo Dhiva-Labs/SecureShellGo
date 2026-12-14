@@ -25,7 +25,7 @@ import 'package:pointycastle/export.dart';
 ///
 /// Deliberately not an [SSHKexECDH]: that path encodes the secret as an
 /// mpint.
-class SSHKexMlKem768X25519 implements SSHKex {
+class SSHKexMlKem768X25519 implements SSHKexHybrid {
   /// Length of C_INIT: ML-KEM-768 encapsulation key plus X25519 key.
   static const clientInitLength = MlKem768.encapsulationKeyLength + 32;
 
@@ -37,6 +37,7 @@ class SSHKexMlKem768X25519 implements SSHKex {
   final SSHKexX25519 _x25519;
 
   /// C_INIT, the client's public value (Q_C in the exchange hash).
+  @override
   final Uint8List clientInit;
 
   factory SSHKexMlKem768X25519() => SSHKexMlKem768X25519.fromParts(
@@ -56,6 +57,7 @@ class SSHKexMlKem768X25519 implements SSHKex {
   /// Throws [SSHHandshakeError] if S_REPLY is not exactly
   /// [serverReplyLength] bytes or the X25519 half yields the all-zero
   /// secret.
+  @override
   Uint8List computeSharedSecret(Uint8List serverReply) {
     if (serverReply.length != serverReplyLength) {
       throw SSHHandshakeError(

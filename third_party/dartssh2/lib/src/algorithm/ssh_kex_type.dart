@@ -12,6 +12,25 @@ class SSHKexType extends SSHAlgorithm {
     isPostQuantum: true,
   );
 
+  /// Post-quantum hybrid of Streamlined NTRU Prime sntrup761 and X25519
+  /// (OpenSSH's kexsntrup761x25519.c), under the IANA name OpenSSH accepts
+  /// since 9.9. SHA-512; the shared secret is encoded as a string. Client
+  /// side only. (SecureShell Go.)
+  static const sntrup761x25519 = SSHKexType._(
+    name: 'sntrup761x25519-sha512',
+    digestFactory: digestSha512,
+    isPostQuantum: true,
+  );
+
+  /// The same exchange as [sntrup761x25519] under OpenSSH's vendor name, the
+  /// only one OpenSSH 8.5 to 9.8 offer (their default from 9.0).
+  /// (SecureShell Go.)
+  static const sntrup761x25519OpenSSH = SSHKexType._(
+    name: 'sntrup761x25519-sha512@openssh.com',
+    digestFactory: digestSha512,
+    isPostQuantum: true,
+  );
+
   static const x25519 = SSHKexType._(
     name: 'curve25519-sha256@libssh.org',
     digestFactory: digestSha256,
