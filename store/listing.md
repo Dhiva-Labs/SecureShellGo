@@ -1,4 +1,4 @@
-# Play Console listing copy — SecureShell Go 1.5.0
+# Play Console listing copy — SecureShell Go (synced with the live listing 2026-12-16)
 
 Every claim below was checked against the code on `release/1.5.0`: `lib/`,
 `android/app/src/main/AndroidManifest.xml`, the Kotlin bridges in
@@ -40,10 +40,10 @@ OpenSSH checks them. No superlatives, no repeated keywords.
 ---
 
 ## Full description
-*(Play limit: 4000 characters. This is 3969.)*
+*(Play limit: 4000 characters. This is 3895.)*
 
 ```
-SecureShell Go is an SSH terminal and SFTP file client for servers you run. It checks host keys the way OpenSSH does, keeps your sessions connected while you use other apps, and keeps what it stores on your phone. No account, no ads, no analytics.
+SecureShell Go is an SSH terminal and SFTP file client for servers you run. It checks host keys the way OpenSSH does, keeps your sessions connected while you use other apps, and keeps what it stores on your phone. Free and open source (MIT licence): no account, no ads, no analytics. Also on Windows, Linux and macOS.
 
 TERMINAL
 • xterm-256color terminal, ten colour schemes, bundled JetBrains Mono font, pinch to zoom
@@ -72,6 +72,12 @@ SECURITY
 • Optional app lock with your fingerprint, face or screen lock
 • Encrypted backups (Argon2id, AES-256-GCM), saved wherever you choose
 
+REMOTE DESKTOP
+• See and control a server's desktop over the SSH connection you already have: GNOME on Wayland, X11 desktops and Windows, and Macs through Screen Sharing
+• Touch-friendly: a trackpad mode or direct touch, pinch to zoom, and a key bar with Ctrl, Alt, Super and Ctrl+Alt+Del
+• On a server with no screen, start a virtual desktop, or one program on its own, and keep it running to come back to later. What the server is missing can be installed in a click
+• A small agent runs on the server only while you are connected, on its loopback, so no port is opened
+
 FILES
 • SFTP browser on the same connection as the terminal
 • Upload, download, whole-folder download, rename, delete, new folder, permissions, change owner, duplicate
@@ -79,12 +85,6 @@ FILES
 • Copy between two servers, directly from one to the other or through the phone. Direct copies, compress and extract keep running on the server if the app closes
 • Share files into the app from any other app to upload them
 • Built-in editor with syntax colouring for 20 languages, find and replace, and a save that checks nobody changed the file first
-
-AI ASSISTANT (OPTIONAL, OFF BY DEFAULT)
-• A chat inside the app that uses your own API key (Anthropic, or any service that speaks the OpenAI chat format) to look at servers you choose: stats, services, logs and files
-• Per server you pick what it may do: nothing, read only, ask before each change, or full control. Changes, long-running jobs, terminals and desktops each need your yes on a card in the app, unless you give a server full control
-• Your key stays on your phone, in protected storage, and is not in backups. What the assistant reads goes to the AI service you chose, not to us
-• Answer the approval cards of the AI Bridge on your computer from your phone, over SSH
 
 ACROSS YOUR SERVERS
 • Groups, colour tags, search, and quick connect with user@host:port
@@ -95,8 +95,6 @@ ACROSS YOUR SERVERS
 
 EVERY SCREEN
 Phones, tablets, foldables and Samsung DeX. On a foldable the terminal and files split at the hinge. With a mouse or trackpad you get split panes, right-click menus and keyboard shortcuts.
-
-Open source under the MIT licence.
 ```
 
 ### Verification notes
