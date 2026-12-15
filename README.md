@@ -13,8 +13,9 @@ Simplified Chinese, Japanese, Brazilian Portuguese, Spanish, Russian, German,
 Korean and French.
 
 Latest release: **1.10.0**. Install options for each platform are
-[below](#install): release downloads (APK, Linux, Windows, macOS), the Ubuntu
-PPA (`ppa:dhiva-labs/apps`) and the Snap Store (`sudo snap install secureshellgo`).
+[below](#install): [Google Play](https://play.google.com/store/apps/details?id=com.dhivalabs.secure_shell_go),
+release downloads (APK, Linux, Windows, macOS), the Ubuntu PPA
+(`ppa:dhiva-labs/apps`) and the Snap Store (`sudo snap install secureshellgo`).
 
 ## Engineering highlights
 
@@ -55,9 +56,10 @@ PPA (`ppa:dhiva-labs/apps`) and the Snap Store (`sudo snap install secureshellgo
 
 ## Status and limits
 
-- Version 1.10.0. The Android app is in testing and is distributed as an APK on
-  the Releases page; it is not on Google Play. The Windows and Linux builds are
-  built and started in CI, but haven't had the testing the Android app has.
+- Version 1.10.0. The Android app is on
+  [Google Play](https://play.google.com/store/apps/details?id=com.dhivalabs.secure_shell_go)
+  and is also attached to each release as an APK. The Windows and Linux builds
+  are built and started in CI, but haven't had the testing the Android app has.
 - Windows builds are zip downloads from Releases. Microsoft Store packaging
   exists in the repo ([`store-msix.yml`](.github/workflows/store-msix.yml),
   [store listing draft](store/microsoft-store-listing.md)); this README does not
