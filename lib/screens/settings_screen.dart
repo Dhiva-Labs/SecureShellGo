@@ -24,10 +24,12 @@ import '../widgets/terminal_fonts.dart';
 import 'backup_screen.dart';
 import 'known_hosts_screen.dart';
 import 'settings/ai_bridge_section.dart';
+import 'settings/app_lock_passcode_dialog.dart';
 import 'settings/diagnostics_section.dart';
 import 'settings/editor_section.dart';
 import 'settings/input_section.dart';
 import 'settings/language_section.dart';
+import 'settings/secret_storage_row.dart';
 import 'settings/setting_labels.dart';
 import 'settings/settings_section.dart';
 import 'settings/terminal_section.dart';
@@ -105,6 +107,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// the meantime rather than flicking from on to off once the answer lands.
   AppLockSupport? _lockSupport;
 
+  /// Unlock hardware this phone reports (Android), for the row's subtitle.
+  List<AppLockMethod> _lockMethods = const <AppLockMethod>[];
+
   @override
   void initState() {
     super.initState();
@@ -116,7 +121,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (mounted) setState(() => _lockSupport = support);
         }),
       );
+      unawaited(
+        lock.methods().then((methods) {
+          if (mounted) setState(() => _lockMethods = methods);
+        }),
+      );
     }
+  }
+
+  /// Turns the lock on or off. On Linux that is a passcode dialog first: the
+  /// lock cannot be on without one, and cannot be turned off without it.
+  Future<void> _setAppLock(bool value) async {
+    final passcode = widget.appLock?.passcodeLock;
+    if (passcode == null) {
+      await _apply((s) => s.copyWith(appLockEnabled: value));
+      return;
+    }
+    final l10n = context.l10n;
+    final bool done;
+    if (value) {
+      done = await showPasscodeDialog(
+        context,
+        mode: PasscodeDialogMode.set,
+        submit: (_, next) async {
+          try {
+            await passcode.setPasscode(next);
+            return null;
+          } on Object {
+            return l10n.appLockPasscodeSaveFailed;
+          }
+        },
+      );
+    } else {
+      done = await showPasscodeDialog(
+        context,
+        mode: PasscodeDialogMode.remove,
+        submit: (current, _) async => await passcode.removePasscode(current)
+            ? null
+            : l10n.appLockPasscodeWrong,
+      );
+    }
+    if (!done || !mounted) return;
+    // Support first: it now reflects the passcode just set or removed, and
+    // the switch reads both.
+    final support = await widget.appLock?.support();
+    if (mounted) setState(() => _lockSupport = support);
+    await _apply((s) => s.copyWith(appLockEnabled: value));
+  }
+
+  Future<void> _changePasscode() async {
+    final passcode = widget.appLock?.passcodeLock;
+    if (passcode == null) return;
+    final l10n = context.l10n;
+    await showPasscodeDialog(
+      context,
+      mode: PasscodeDialogMode.change,
+      submit: (current, next) async {
+        try {
+          return await passcode.changePasscode(current: current, next: next)
+              ? null
+              : l10n.appLockPasscodeWrong;
+        } on Object {
+          return l10n.appLockPasscodeSaveFailed;
+        }
+      },
+    );
+  }
+
+  String _methodsSubtitle(AppLocalizations l10n) {
+    if (_lockMethods.isEmpty) return l10n.settingsAppLockAsk;
+    final names = [
+      for (final method in _lockMethods)
+        switch (method) {
+          AppLockMethod.fingerprint => l10n.appLockMethodFingerprint,
+          AppLockMethod.face => l10n.appLockMethodFace,
+          AppLockMethod.iris => l10n.appLockMethodIris,
+        },
+    ];
+    return l10n.settingsAppLockUses(names.join(l10n.appLockMethodSeparator));
   }
 
   /// Updates the live preview immediately and persists in the background —
@@ -237,12 +319,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// and the idle timeout once it is on.
   List<Widget> _appLockRows(ThemeData theme, AppLocalizations l10n) {
     final support = _lockSupport;
-    final available = support == AppLockSupport.available;
-    final enabled = _settings.appLockEnabled && available;
+    final platform = defaultTargetPlatform;
+    final isAndroid = platform == TargetPlatform.android;
+    // Linux's lock is a passcode the app keeps itself, so it can always be
+    // offered: enabling it is what sets the passcode.
+    final hasPasscodeLock = widget.appLock?.passcodeLock != null;
+    final available =
+        support == AppLockSupport.available ||
+        (hasPasscodeLock && support != null);
+    final enabled =
+        _settings.appLockEnabled && (support == AppLockSupport.available);
 
     final String explanation;
     if (support == null) {
       explanation = l10n.settingsAppLockChecking;
+    } else if (hasPasscodeLock) {
+      explanation = l10n.settingsAppLockPasscodeExplanation;
     } else if (support == AppLockSupport.noDeviceCredential) {
       explanation = AppLockPlatform.currentSetupHint.textIn(l10n);
     } else if (!available) {
@@ -259,16 +351,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         secondary: const Icon(Icons.lock_outline),
         title: Text(l10n.settingsAppLock),
         subtitle: Text(
-          available
-              ? l10n.settingsAppLockAsk
-              : l10n.settingsAppLockUnavailable,
+          !available
+              ? l10n.settingsAppLockUnavailable
+              : isAndroid
+              ? _methodsSubtitle(l10n)
+              : l10n.settingsAppLockAsk,
         ),
         value: enabled,
-        onChanged: available
-            ? (value) => unawaited(
-                  _apply((s) => s.copyWith(appLockEnabled: value)),
-                )
-            : null,
+        onChanged: available ? (value) => unawaited(_setAppLock(value)) : null,
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(72, 0, 16, 12),
@@ -280,6 +370,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ),
+      if (isAndroid && available)
+        SwitchListTile(
+          secondary: const Icon(Icons.face_outlined),
+          title: Text(l10n.settingsAppLockBasicBiometrics),
+          subtitle: Text(l10n.settingsAppLockBasicBiometricsHint),
+          value: _settings.appLockAllowBasicBiometrics,
+          onChanged: (value) => unawaited(
+            _apply((s) => s.copyWith(appLockAllowBasicBiometrics: value)),
+          ),
+        ),
+      if (enabled && hasPasscodeLock)
+        ListTile(
+          leading: const Icon(Icons.password_outlined),
+          title: Text(l10n.appLockPasscodeChangeTitle),
+          onTap: () => unawaited(_changePasscode()),
+        ),
       if (enabled) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -530,6 +636,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: _openKnownHosts,
               ),
+              const SecretStorageRow(),
               if (widget.backupService != null)
                 ListTile(
                   leading: const Icon(Icons.archive_outlined),

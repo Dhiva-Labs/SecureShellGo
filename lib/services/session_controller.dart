@@ -11,6 +11,7 @@ import 'package:xterm/core.dart';
 import '../models/host.dart';
 import '../models/remote_entry.dart';
 import 'assistant_drive.dart';
+import 'connection_security.dart';
 import 'device_storage.dart';
 import 'direct_remote_copy.dart';
 import 'download_announcer.dart';
@@ -473,6 +474,10 @@ class SessionController {
   String get persistentName => persistentSessionName(host, persistentSlot);
 
   Host get host => connection.host;
+
+  /// The live connection's negotiated key exchange and host key, or null when
+  /// unknown. See [ConnectionSecurity].
+  ConnectionSecurity? get connectionSecurity => connection.connectionSecurity;
 
   /// Fires whenever the session's own state changes (connected → closed).
   /// Transfer progress has its own stream on [transfers].

@@ -196,6 +196,17 @@ class KnownHostsService {
     return _entries.keys.any((key) => key.startsWith(prefix));
   }
 
+  /// The key types (canonical, e.g. `ssh-ed25519`, `ssh-rsa`) trusted for
+  /// this host, in no particular order. Empty when the host is unknown.
+  Future<List<String>> keyTypesFor(String hostname, int port) async {
+    await ensureLoaded();
+    final prefix = '${KnownHostKey.hostId(hostname, port)}|';
+    return [
+      for (final entry in _entries.entries)
+        if (entry.key.startsWith(prefix)) entry.value.keyType,
+    ];
+  }
+
   /// Writes the store unless the integrity key is unreadable this session,
   /// in which case the change stays in memory. See [keyUnavailable].
   Future<void> _persistUnlessKeyUnavailable() async {

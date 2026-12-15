@@ -41,7 +41,18 @@ class _HostKeyDialogState extends State<_HostKeyDialog> {
   /// "Trust new key" button becomes usable. Friction is the point.
   bool _acknowledgedRisk = false;
 
-  bool get _isChanged => widget.prompt.kind == HostKeyPromptKind.changed;
+  bool get _isKeyChanged => widget.prompt.kind == HostKeyPromptKind.changed;
+
+  /// A host we already trust now presenting a key of a type we hold nothing
+  /// for. Treated as seriously as a changed key: an attacker who cannot
+  /// forge the pinned key's type can simply offer another, so this must
+  /// never read as ordinary first use.
+  bool get _isNewTypeForKnownHost =>
+      widget.prompt.kind == HostKeyPromptKind.unknown &&
+      widget.prompt.hostHasOtherKeys;
+
+  /// Red styling, blocking warning and the acknowledgement checkbox.
+  bool get _isChanged => _isKeyChanged || _isNewTypeForKnownHost;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +67,11 @@ class _HostKeyDialogState extends State<_HostKeyDialog> {
         size: 32,
       ),
       title: Text(
-        _isChanged ? l10n.hostKeyChangedTitle : l10n.hostKeyUnknownTitle,
+        _isKeyChanged
+            ? l10n.hostKeyChangedTitle
+            : _isNewTypeForKnownHost
+                ? l10n.hostKeyNewTypeTitle
+                : l10n.hostKeyUnknownTitle,
         style: TextStyle(color: _isChanged ? theme.colorScheme.error : null),
       ),
       content: SingleChildScrollView(
@@ -76,19 +91,19 @@ class _HostKeyDialogState extends State<_HostKeyDialog> {
                   ),
                 ),
                 child: Text(
-                  l10n.hostKeyChangedWarning,
+                  _isNewTypeForKnownHost
+                      ? l10n.hostKeyNewTypeWarning(
+                          prompt.hostLabel,
+                          prompt.keyType,
+                        )
+                      : l10n.hostKeyChangedWarning,
                   style: const TextStyle(height: 1.35),
                 ),
               ),
               const SizedBox(height: 16),
             ] else ...[
               Text(
-                prompt.hostHasOtherKeys
-                    ? l10n.hostKeyUnknownBodyNewType(
-                        prompt.hostLabel,
-                        prompt.keyType,
-                      )
-                    : l10n.hostKeyUnknownBody(prompt.hostLabel),
+                l10n.hostKeyUnknownBody(prompt.hostLabel),
                 style: const TextStyle(height: 1.35),
               ),
               const SizedBox(height: 8),

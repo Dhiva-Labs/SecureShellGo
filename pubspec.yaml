@@ -73,6 +73,12 @@ dependencies:
   # (windows_shell_open.dart). Already in the tree through path_provider and
   # file_selector; declared because the app now uses it directly.
   ffi: ^2.1.0
+  # Talks to fprintd on the system D-Bus for the optional fingerprint unlock
+  # of the Linux app lock (fprintd.dart). Pure Dart, no native code, so the
+  # no-native-dependency policy holds: it opens the bus socket itself and
+  # speaks the wire protocol. Only ever run on Linux, and never inside a snap
+  # or Flatpak, where the lock falls back to its passcode.
+  dbus: ^0.8.1
 
 dev_dependencies:
   flutter_test:
@@ -85,6 +91,14 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   msix: ^3.18.0
+
+# dartssh2 4.1.0 vendored with the post-quantum hybrid key exchange
+# mlkem768x25519-sha256 added; every change is listed in
+# third_party/dartssh2/README.SSGO.md. In-tree, so offline and git-archive
+# builds need nothing fetched for it.
+dependency_overrides:
+  dartssh2:
+    path: third_party/dartssh2
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -24,6 +23,7 @@ import '../services/host_grouping.dart';
 import '../services/host_store.dart';
 import '../services/input_profile.dart';
 import '../services/known_hosts_service.dart';
+import '../services/layout_breakpoints.dart';
 import '../services/quick_connect_parser.dart';
 import '../services/session_manager.dart';
 import '../services/settings_store.dart';
@@ -39,8 +39,11 @@ import '../widgets/host_key_dialog.dart';
 import '../widgets/login_prompt_dialog.dart';
 import '../widgets/host_list_presentation.dart';
 import '../widgets/quick_connect_bar.dart';
+import '../widgets/secure_screen.dart';
+import '../widgets/welcome_panel.dart';
 import '../widgets/snippet_picker.dart' show runSnippetOnSession;
 import 'assistant_chat_screen.dart';
+import 'backup_screen.dart';
 import 'bridge_shared_hosts_screen.dart';
 import 'fleet_push_screen.dart';
 import 'fleet_run_screen.dart';
@@ -175,6 +178,16 @@ class HostListScreen extends StatefulWidget {
 class _HostListScreenState extends State<HostListScreen> {
   late Future<List<Host>> _future;
 
+  /// Whether the last load found any saved host. While there are none the
+  /// welcome panel stands in for the list, and the search field, the add
+  /// button and the select toggle, which act on hosts, are hidden. Starts
+  /// true so a returning user does not see them pop in on every launch.
+  bool _hasHosts = true;
+
+  /// The quick-connect field's focus, so the welcome panel's button can
+  /// move the cursor into the bar above it instead of showing a second field.
+  final FocusNode _quickConnectFocus = FocusNode(debugLabel: 'quick connect');
+
   /// The host currently being connected to, so only its tile shows a
   /// loading state while the rest of the list stays interactive.
   String? _connectingHostId;
@@ -241,7 +254,7 @@ class _HostListScreenState extends State<HostListScreen> {
   @override
   void initState() {
     super.initState();
-    _future = widget.hostStore.all();
+    _future = _loadHosts();
     unawaited(_checkTrustStore());
 
     // The "still connected" bar has to follow sessions opening, closing and
@@ -265,6 +278,7 @@ class _HostListScreenState extends State<HostListScreen> {
     _sessionChanges?.cancel();
     _shareIntake.stop();
     _searchController.dispose();
+    _quickConnectFocus.dispose();
     super.dispose();
   }
 
@@ -328,7 +342,8 @@ class _HostListScreenState extends State<HostListScreen> {
   Future<void> _checkTrustStore() async {
     await widget.knownHosts.ensureLoaded();
     final knownHosts = widget.knownHosts;
-    if (!mounted || !(knownHosts.integrityFailed || knownHosts.keyUnavailable)) {
+    if (!mounted ||
+        !(knownHosts.integrityFailed || knownHosts.keyUnavailable)) {
       return;
     }
     setState(() => _trustStoreReset = true);
@@ -341,8 +356,18 @@ class _HostListScreenState extends State<HostListScreen> {
     // BEFORE scheduling the rebuild — the field updates, the UI never
     // repaints. Verified live on the emulator via logcat.
     setState(() {
-      _future = widget.hostStore.all();
+      _future = _loadHosts();
     });
+  }
+
+  /// Reads the hosts and records whether there were any, for the parts of
+  /// the screen outside the list that depend on it.
+  Future<List<Host>> _loadHosts() async {
+    final hosts = await widget.hostStore.all();
+    if (mounted && _hasHosts != hosts.isNotEmpty) {
+      setState(() => _hasHosts = hosts.isNotEmpty);
+    }
+    return hosts;
   }
 
   /// Same gotcha as [_refresh]: the future is created first and only then
@@ -350,7 +375,7 @@ class _HostListScreenState extends State<HostListScreen> {
   /// never becomes the callback's return value. `RefreshIndicator` needs the
   /// `Future` back so it knows when to stop spinning.
   Future<void> _pullToRefresh() async {
-    final future = widget.hostStore.all();
+    final future = _loadHosts();
     setState(() {
       _future = future;
     });
@@ -359,9 +384,45 @@ class _HostListScreenState extends State<HostListScreen> {
 
   Future<void> _addHost() => _editForm();
 
+  /// The welcome panel's "Restore a backup": the same screen Settings opens,
+  /// with the list reloaded after it, since a restore replaces the hosts.
+  Future<void> _openBackup() async {
+    final service = widget.backupService;
+    if (service == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => BackupScreen(service: service)),
+    );
+    if (mounted) _refresh();
+  }
+
+  /// A new host form started from [host]'s connection fields. Nothing
+  /// secret comes along (passwords, keys and passphrases stay in the
+  /// credential store under the original's id), and neither do the AI
+  /// grants or the last-connected time.
+  Future<void> _duplicateHost(Host host) => _editForm(
+    template: Host(
+      id: widget.hostStore.newId(),
+      label: context.l10n.hostListDuplicateName(host.displayName),
+      hostname: host.hostname,
+      port: host.port,
+      username: host.username,
+      authMethod: host.authMethod,
+      group: host.group,
+      colorLabel: host.colorLabel,
+      startupCommand: host.startupCommand,
+      jumpHostId: host.jumpHostId,
+      legacyAlgorithms: host.legacyAlgorithms,
+      agentForwarding: host.agentForwarding,
+      x11Forwarding: host.x11Forwarding,
+      persistentSession: host.persistentSession,
+      certificate: host.certificate,
+      transport: host.transport,
+    ),
+  );
+
   Future<void> _editHost(Host host) => _editForm(host: host);
 
-  Future<void> _editForm({Host? host}) async {
+  Future<void> _editForm({Host? host, Host? template}) async {
     // "Connect without saving" opens a session from inside that form and pops
     // back here; comparing the count is how this route knows to show it,
     // without the form having to reach past itself to a navigator it does not
@@ -370,14 +431,17 @@ class _HostListScreenState extends State<HostListScreen> {
 
     await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => HostEditScreen(
-          hostStore: widget.hostStore,
-          credentialStore: widget.credentialStore,
-          sshService: widget.sshService,
-          settingsStore: widget.settingsStore,
-          sessions: widget.sessions,
-          host: host,
-          aiBridgeAvailable: widget.bridge != null,
+        builder: (_) => SecureScreen(
+          child: HostEditScreen(
+            hostStore: widget.hostStore,
+            credentialStore: widget.credentialStore,
+            sshService: widget.sshService,
+            settingsStore: widget.settingsStore,
+            sessions: widget.sessions,
+            host: host,
+            template: template,
+            aiBridgeAvailable: widget.bridge != null,
+          ),
         ),
       ),
     );
@@ -506,7 +570,8 @@ class _HostListScreenState extends State<HostListScreen> {
         details: e.details,
         // A key turned down on a jump host on the way comes back wrapped as
         // that hop's failure, but it was still the user's own choice.
-        hostKeyRejected: e is HostKeyRejectedException ||
+        hostKeyRejected:
+            e is HostKeyRejectedException ||
             (e is JumpHostException && e.phase == JumpHostPhase.hostKey),
       );
     } catch (e) {
@@ -582,8 +647,9 @@ class _HostListScreenState extends State<HostListScreen> {
     if (!mounted) return;
     if (failures.isNotEmpty) await _showConnectAllFailures(failures);
     if (!mounted) return;
-    final anyOpen = section.hosts
-        .any((host) => widget.sessions.liveForHost(host.id).isNotEmpty);
+    final anyOpen = section.hosts.any(
+      (host) => widget.sessions.liveForHost(host.id).isNotEmpty,
+    );
     if (anyOpen) await _showSessions();
   }
 
@@ -744,9 +810,9 @@ class _HostListScreenState extends State<HostListScreen> {
                   Text(
                     details,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontFamily: AppTheme.monoFontFamily,
-                          fontFamilyFallback: AppTheme.monoFontFamilyFallback,
-                        ),
+                      fontFamily: AppTheme.monoFontFamily,
+                      fontFamilyFallback: AppTheme.monoFontFamilyFallback,
+                    ),
                   ),
                 ],
               ],
@@ -830,6 +896,11 @@ class _HostListScreenState extends State<HostListScreen> {
         run: () => _editHost(host),
       ),
       _HostAction(
+        icon: Icons.content_copy_outlined,
+        title: l10n.hostListActionDuplicate,
+        run: () => unawaited(_duplicateHost(host)),
+      ),
+      _HostAction(
         icon: Icons.drive_file_move_outline,
         title: l10n.hostListActionMoveToGroup,
         subtitle: host.group ?? l10n.hostListUngrouped,
@@ -877,8 +948,7 @@ class _HostListScreenState extends State<HostListScreen> {
                 ListTile(
                   leading: Icon(
                     action.icon,
-                    color:
-                        action.destructive ? theme.colorScheme.error : null,
+                    color: action.destructive ? theme.colorScheme.error : null,
                   ),
                   title: Text(
                     action.title,
@@ -886,8 +956,9 @@ class _HostListScreenState extends State<HostListScreen> {
                         ? TextStyle(color: theme.colorScheme.error)
                         : null,
                   ),
-                  subtitle:
-                      action.subtitle == null ? null : Text(action.subtitle!),
+                  subtitle: action.subtitle == null
+                      ? null
+                      : Text(action.subtitle!),
                   onTap: () {
                     Navigator.of(context).pop();
                     action.run();
@@ -977,8 +1048,9 @@ class _HostListScreenState extends State<HostListScreen> {
   /// once, or clear all of them if every one was already checked.
   void _toggleSelectAllInGroup(HostSection section) {
     setState(() {
-      final allSelected =
-          section.hosts.every((h) => _selectedHostIds.contains(h.id));
+      final allSelected = section.hosts.every(
+        (h) => _selectedHostIds.contains(h.id),
+      );
       for (final host in section.hosts) {
         if (allSelected) {
           _selectedHostIds.remove(host.id);
@@ -996,8 +1068,9 @@ class _HostListScreenState extends State<HostListScreen> {
     if (_selectedHostIds.isEmpty) return;
     final hosts = await _future;
     if (!mounted) return;
-    final selected =
-        hosts.where((h) => _selectedHostIds.contains(h.id)).toList();
+    final selected = hosts
+        .where((h) => _selectedHostIds.contains(h.id))
+        .toList();
     if (selected.isEmpty) return;
     await _openFleetPushFor(selected);
   }
@@ -1175,7 +1248,9 @@ class _HostListScreenState extends State<HostListScreen> {
                 backgroundColor: theme.colorScheme.error,
               ),
               onPressed: () => Navigator.of(context).pop(true),
-              child: Text(MaterialLocalizations.of(context).deleteButtonTooltip),
+              child: Text(
+                MaterialLocalizations.of(context).deleteButtonTooltip,
+              ),
             ),
           ],
         );
@@ -1516,7 +1591,11 @@ class _HostListScreenState extends State<HostListScreen> {
     if (active == null || active.isClosed) return;
     unawaited(_showSessions());
     unawaited(
-      runSnippetOnSession(context, snippet: snippet, session: active.controller),
+      runSnippetOnSession(
+        context,
+        snippet: snippet,
+        session: active.controller,
+      ),
     );
   }
 
@@ -1533,9 +1612,10 @@ class _HostListScreenState extends State<HostListScreen> {
         children: [
           if (!_selectionMode)
             QuickConnectBar(
+              focusNode: _quickConnectFocus,
               onTarget: (target) => unawaited(_quickConnect(target)),
             ),
-          _buildSearchField(),
+          if (_hasHosts) _buildSearchField(),
         ],
       ),
     );
@@ -1584,15 +1664,17 @@ class _HostListScreenState extends State<HostListScreen> {
                       child: Text(l10n.appTitle),
                     ),
                     actions: [
-                      IconButton(
-                        tooltip: l10n.hostListSelectHosts,
-                        icon: const Icon(Icons.checklist_outlined),
-                        onPressed: () => _enterSelectionMode(),
-                      ),
+                      if (_hasHosts)
+                        IconButton(
+                          tooltip: l10n.hostListSelectHosts,
+                          icon: const Icon(Icons.checklist_outlined),
+                          onPressed: () => _enterSelectionMode(),
+                        ),
                       if (sshConfig)
                         PopupMenuButton<_HostListMenuAction>(
-                          tooltip:
-                              MaterialLocalizations.of(context).moreButtonTooltip,
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).moreButtonTooltip,
                           onSelected: (action) {
                             switch (action) {
                               case _HostListMenuAction.importSshConfig:
@@ -1670,8 +1752,15 @@ class _HostListScreenState extends State<HostListScreen> {
                 ],
               ),
             ),
-            floatingActionButton: _selectionMode
+            floatingActionButton: _selectionMode || !_hasHosts
                 ? null
+                : MediaQuery.sizeOf(context).width >=
+                      WindowSizeClass.mediumBreakpoint
+                ? FloatingActionButton.extended(
+                    onPressed: _addHost,
+                    icon: const Icon(Icons.add),
+                    label: Text(l10n.hostListAddHost),
+                  )
                 : FloatingActionButton(
                     onPressed: _addHost,
                     tooltip: l10n.hostListAddHost,
@@ -1696,7 +1785,9 @@ class _HostListScreenState extends State<HostListScreen> {
         onPressed: _exitSelectionMode,
       ),
       title: Text(
-        count == 0 ? l10n.hostListSelectHosts : l10n.hostListSelectedCount(count),
+        count == 0
+            ? l10n.hostListSelectHosts
+            : l10n.hostListSelectedCount(count),
       ),
       actions: [
         IconButton(
@@ -1762,7 +1853,10 @@ class _HostListScreenState extends State<HostListScreen> {
           const spinner = Center(child: CircularProgressIndicator());
           if (scrollingHeader == null) return spinner;
           return Column(
-            children: [scrollingHeader, const Expanded(child: spinner)],
+            children: [
+              scrollingHeader,
+              const Expanded(child: spinner),
+            ],
           );
         }
         final hosts = snapshot.data!;
@@ -1772,6 +1866,13 @@ class _HostListScreenState extends State<HostListScreen> {
         // user having to also go find and tap its (possibly collapsed)
         // header.
         final searching = _query.trim().isNotEmpty;
+        final liveHostIds = {
+          for (final session in widget.sessions.sessions)
+            if (!session.isClosed) session.host.id,
+        };
+        final recents = searching || _selectionMode
+            ? const <Host>[]
+            : HostRecentsRow.pick(hosts, width: width);
 
         // A CustomScrollView with AlwaysScrollableScrollPhysics — rather than
         // gating RefreshIndicator's child on hosts.isEmpty — is what lets
@@ -1787,28 +1888,50 @@ class _HostListScreenState extends State<HostListScreen> {
               if (hosts.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
-                  child: _EmptyHostList(onAddHost: _addHost),
+                  child: WelcomePanel(
+                    onAddHost: _addHost,
+                    onQuickConnect: _quickConnectFocus.requestFocus,
+                    onImportSshConfig: _hasSshConfigFile(context)
+                        ? () => unawaited(_importSshConfig())
+                        : null,
+                    onRestoreBackup: widget.backupService == null
+                        ? null
+                        : () => unawaited(_openBackup()),
+                  ),
                 )
               else if (sections.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _NoSearchResults(query: _query.trim()),
                 )
-              else
+              else ...[
+                if (recents.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: HostRecentsRow(
+                      recents: recents,
+                      liveHostIds: liveHostIds,
+                      onConnect: _connect,
+                      onHostMenu: _showHostActions,
+                      onHostContextMenu: (host, anchor) =>
+                          unawaited(_showHostMenu(host, anchor)),
+                    ),
+                  ),
                 // The structural layout — grouped grid, dense table, airy
                 // cards or a flat list — is chosen entirely inside this call,
                 // by the active UiStyle and the window's breakpoint. This
                 // screen only ever hands over data and callbacks; see
                 // `widgets/host_list_presentation.dart` for the four idioms.
                 ...HostListPresentation.buildSectionSlivers(
+                  liveHostIds: liveHostIds,
                   sections: sections,
                   style: widget.settingsStore.current.uiStyle,
                   width: width,
                   searching: searching,
                   isCollapsed: (section) =>
                       !searching &&
-                      widget.settingsStore.current.collapsedGroups
-                          .contains(section.settingsKey),
+                      widget.settingsStore.current.collapsedGroups.contains(
+                        section.settingsKey,
+                      ),
                   connectingHostId: _connectingHostId,
                   selectionMode: _selectionMode,
                   selectedHostIds: _selectedHostIds,
@@ -1832,6 +1955,7 @@ class _HostListScreenState extends State<HostListScreen> {
                   ),
                   textScale: textScale,
                 ),
+              ],
               if (sections.isNotEmpty && !_selectionMode)
                 const SliverToBoxAdapter(
                   child: SizedBox(height: _fabClearance),
@@ -1985,10 +2109,7 @@ class _OpenSessionsBar extends StatelessWidget {
                   ),
                 ),
               ),
-              TextButton(
-                onPressed: onResume,
-                child: Text(l10n.hostListResume),
-              ),
+              TextButton(onPressed: onResume, child: Text(l10n.hostListResume)),
             ],
           ),
         ),
@@ -2131,62 +2252,7 @@ class _TrustStoreResetBanner extends StatelessWidget {
   }
 }
 
-class _EmptyHostList extends StatelessWidget {
-  const _EmptyHostList({required this.onAddHost});
-
-  final VoidCallback onAddHost;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // The theme makes filled buttons full-width, which on a desktop window
-    // was a 1000px bar; side padding keeps the whole block at most 420 wide.
-    // Padding rather than a ConstrainedBox, because this sits in a
-    // SliverFillRemaining that sizes it by intrinsic height, and a
-    // ConstrainedBox measures its text at the unconstrained width — one line
-    // where the real layout wraps to two, and a 20px overflow in landscape.
-    final side = math.max(32.0, (MediaQuery.sizeOf(context).width - 420) / 2);
-    return Center(
-      child: Padding(
-        // The extra bottom room keeps the button clear of the add-host FAB
-        // when large text pushes everything down on a small phone.
-        padding: EdgeInsets.fromLTRB(side, 32, side, 96),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.dns_outlined,
-              size: 72,
-              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              context.l10n.hostListEmptyTitle,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              context.l10n.hostListEmptyBody,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: onAddHost,
-              icon: const Icon(Icons.add),
-              label: Text(context.l10n.hostListAddHost),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Shown instead of [_EmptyHostList] when there are saved hosts but none of
+/// Shown instead of the host list when there are saved hosts but none of
 /// them match the search field.
 class _NoSearchResults extends StatelessWidget {
   const _NoSearchResults({required this.query});

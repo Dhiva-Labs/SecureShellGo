@@ -8,6 +8,7 @@ import 'package:secure_shell_go/models/app_settings.dart';
 import 'package:secure_shell_go/screens/settings/setting_labels.dart';
 import 'package:secure_shell_go/services/app_lock.dart';
 import 'package:secure_shell_go/services/app_lock_controller.dart';
+import 'package:secure_shell_go/services/linux_app_lock.dart';
 
 /// Plays the part of `windows/runner/windows_hello.cpp` on the channel.
 class FakeHelloRunner {
@@ -253,6 +254,8 @@ void main() {
         createDefaultAppLockAuthenticator(),
         Platform.isWindows
             ? isA<WindowsHelloAppLock>()
+            : Platform.isLinux
+            ? isA<LinuxAppLock>()
             : isA<MethodChannelAppLock>(),
       );
     });

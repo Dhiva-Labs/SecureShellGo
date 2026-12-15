@@ -26,6 +26,7 @@ import '../services/tunnel_runtime.dart';
 import '../services/visible_text.dart';
 import '../theme.dart';
 import '../widgets/app_snack.dart';
+import '../widgets/connection_security_dialog.dart';
 import '../widgets/hinge_split.dart';
 import '../widgets/session_banners.dart';
 import '../widgets/session_log_actions.dart';
@@ -169,6 +170,7 @@ enum _SessionMenu {
   stopLog,
   snippets,
   stats,
+  connectionSecurity,
   services,
   tail,
   remoteDesktop,
@@ -583,6 +585,11 @@ class _SessionsScreenState extends State<SessionsScreen> {
         _openSnippetPicker();
       case _SessionMenu.stats:
         await _handleMonitorAction(_MonitorAction.stats, session);
+      case _SessionMenu.connectionSecurity:
+        final security = session.connectionSecurity;
+        if (security != null) {
+          await ConnectionSecurityDialog.show(context, security);
+        }
       case _SessionMenu.services:
         await _handleMonitorAction(_MonitorAction.services, session);
       case _SessionMenu.tail:
@@ -1227,6 +1234,11 @@ class _SessionsScreenState extends State<SessionsScreen> {
                   value: _SessionMenu.stats,
                   enabled: !closed,
                   child: Text(l10n.sessionServerStats),
+                ),
+                PopupMenuItem<_SessionMenu>(
+                  value: _SessionMenu.connectionSecurity,
+                  enabled: !closed && active.controller.connectionSecurity != null,
+                  child: Text(l10n.connectionSecurityTitle),
                 ),
                 PopupMenuItem<_SessionMenu>(
                   value: _SessionMenu.services,

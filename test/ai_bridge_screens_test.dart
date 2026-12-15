@@ -1057,7 +1057,8 @@ void main() {
       await tester.tap(find.byTooltip('Copy').first);
       await tester.pump();
       expect(clipboard, token);
-      expect(find.text('Copied'), findsOneWidget);
+      expect(find.text('Copied — clears in 1 minute'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 61));
     });
 
     testWidgets('fits a narrow window at large text', (tester) async {

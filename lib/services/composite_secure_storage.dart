@@ -4,6 +4,7 @@ import 'dart:io';
 import 'app_data_paths.dart';
 import 'device_vault_key.dart';
 import 'secret_vault.dart';
+import 'secret_vault_migration.dart';
 import 'secure_storage_backend.dart';
 
 /// Which store a secure-storage operation should go to right now.
@@ -22,6 +23,24 @@ enum SecureStorageChoice {
   /// No keyring has ever worked here and there is no vault yet. A write in
   /// this state makes a device-encrypted vault and uses it.
   vaultSetupRequired,
+}
+
+/// Where this install's secrets are held right now, for a Settings line.
+enum SecretStorageKind {
+  /// The OS keyring.
+  keyring,
+
+  /// A vault sealed under a key file on this device ("encrypted file").
+  deviceFile,
+
+  /// A vault sealed under a passphrase the user types.
+  passphraseVault,
+
+  /// A keyring this install has used, not answering at the moment.
+  keyringLocked,
+
+  /// Nothing stored yet and no keyring answering; the first save decides.
+  notSetUp,
 }
 
 /// Picks between the OS keyring and the credential vault, per operation.
@@ -72,14 +91,13 @@ enum SecureStorageChoice {
 /// installs with no keyring at all, never a silent replacement for one that
 /// works.
 ///
-/// ## Not implemented on purpose
+/// ## Migration
 ///
-/// A user who gains a working keyring after building a vault keeps using the
-/// vault (step 1). Moving secrets across is a real migration — read every
-/// entry out of one store, write it into the other, and decide what to do
-/// when half of it fails — and doing half of it here would be worse than
-/// not doing it. Left as future work, with the vault as the honest status
-/// quo until then.
+/// A user who gains a working keyring after building a *device-key* vault
+/// keeps using the vault (step 1) until [migrateVaultToKeyring] has moved
+/// every entry across and verified it, which it does at startup. It is all or
+/// nothing; a failure leaves the vault as the store in use. A passphrase
+/// vault is never moved automatically.
 class CompositeSecureStorageBackend
     implements SecureStorageBackend, QuietSecureStorageRead {
   CompositeSecureStorageBackend({
@@ -89,6 +107,8 @@ class CompositeSecureStorageBackend
     DeviceVaultKey? deviceKey,
     SecureStorageState? state,
     Future<String?> Function()? requestUnlockPassphrase,
+    Map<String, String>? environment,
+    void Function(String message)? log,
   })  :
         // ignore: prefer_initializing_formals
         _keyring = keyring,
@@ -99,7 +119,11 @@ class CompositeSecureStorageBackend
         _deviceKey = deviceKey ?? DeviceVaultKey(),
         _state = state ?? SecureStorageState(),
         // ignore: prefer_initializing_formals
-        _requestUnlockPassphrase = requestUnlockPassphrase;
+        _requestUnlockPassphrase = requestUnlockPassphrase,
+        // ignore: prefer_initializing_formals
+        _environment = environment,
+        // ignore: prefer_initializing_formals
+        _log = log;
 
   final SecureStorageBackend _keyring;
   final SecretVault _vault;
@@ -115,6 +139,12 @@ class CompositeSecureStorageBackend
   /// stays sealed. Never reached by a device-encrypted vault, which has no
   /// passphrase for anyone to type.
   final Future<String?> Function()? _requestUnlockPassphrase;
+
+  /// The process environment, for tests: only [isRunningAsSnap] reads it.
+  final Map<String, String>? _environment;
+
+  /// Where migration reports to (the diagnostics log). Never given a secret.
+  final void Function(String message)? _log;
 
   /// The pure decision, kept free of I/O so the rule above can be tested for
   /// what it is rather than through a filesystem. [resolve] is the thin
@@ -166,13 +196,31 @@ class CompositeSecureStorageBackend
         }
       case SecureStorageChoice.vault:
         await _requireUnlockedVault();
-        await _vault.write(key, value);
+        try {
+          await _vault.write(key, value);
+        } on SecretVaultLockedException {
+          // The app lock sealed the vault between the unlock and the write.
+          // Open it again (this device's key, or the passphrase prompt) and
+          // write once more rather than lose a save.
+          await _requireUnlockedVault();
+          await _vault.write(key, value);
+        }
       case SecureStorageChoice.keyringLocked:
         throw const SecureStorageUnavailableException(
           keyringLockedMessage,
           code: 'KeyringLocked',
         );
       case SecureStorageChoice.vaultSetupRequired:
+        // In a snap the likeliest reason there is no keyring is that its
+        // `password-manager-service` plug was never connected — snapd does
+        // not do that for us. Quietly making a vault would bury a one-line
+        // fix and leave the credential in a file, so say so instead.
+        if (isRunningAsSnap(environment: _environment)) {
+          throw SecureStorageUnavailableException(
+            keyringUnavailableMessage(environment: _environment),
+            code: 'SnapPlugDisconnected',
+          );
+        }
         // No keyring, and none ever. Encrypt it here rather than refuse a
         // save the user asked for — see "Why step 4 does not ask" above.
         await _createDeviceVault();
@@ -256,7 +304,13 @@ class CompositeSecureStorageBackend
       case SecureStorageChoice.vault:
         if (!await _tryUnlockVault()) return;
         try {
-          await _vault.delete(key);
+          try {
+            await _vault.delete(key);
+          } on SecretVaultLockedException {
+            // Sealed by the app lock in between; see [write].
+            if (!await _tryUnlockVault()) return;
+            await _vault.delete(key);
+          }
         } on SecretVaultException {
           // Best-effort, like the keyring backend: nothing to clean up if the
           // store cannot be reached.
@@ -283,6 +337,43 @@ class CompositeSecureStorageBackend
       'device before, so nothing needs installing — unlock it (log in to '
       'your desktop keyring, or start GNOME Keyring / KWallet) and save '
       'again.';
+
+  /// Which store holds the secrets, for display. Reads state only: nothing
+  /// is opened, written or created.
+  Future<SecretStorageKind> describeStorage() async {
+    switch (await resolve()) {
+      case SecureStorageChoice.keyring:
+        return SecretStorageKind.keyring;
+      case SecureStorageChoice.vault:
+        return await _vault.isDeviceWrapped() == false
+            ? SecretStorageKind.passphraseVault
+            : SecretStorageKind.deviceFile;
+      case SecureStorageChoice.keyringLocked:
+        return SecretStorageKind.keyringLocked;
+      case SecureStorageChoice.vaultSetupRequired:
+        return SecretStorageKind.notSetUp;
+    }
+  }
+
+  /// Seals the vault again, for when the app lock goes up: the decrypted
+  /// secrets and the key leave memory. A device-key vault opens itself again
+  /// on the next read; a passphrase vault asks for its passphrase again,
+  /// exactly as it did on first use.
+  Future<void> lockVault() => _vault.lockWhenIdle();
+
+  /// Moves a device-key vault into the keyring if one is now available. See
+  /// [SecretVaultMigration]. Meant to run once at startup.
+  Future<SecretVaultMigrationResult> migrateVaultToKeyring() {
+    // One at a time with any unlock in progress.
+    return SecretVaultMigration(
+      vault: _vault,
+      keyring: _keyring,
+      deviceKey: _deviceKey,
+      keyringAvailable: _keyringAvailable,
+      recordKeyringAvailable: _state.recordKeyringAvailable,
+      log: _log,
+    ).run();
+  }
 
   Future<void> _createDeviceVault() async {
     final key = await _deviceKey.create();

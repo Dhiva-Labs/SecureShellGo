@@ -187,7 +187,7 @@
 <tr><td>Android</td><td>Encrypted with a key held in the Android Keystore. On most devices that key stays in dedicated security hardware and cannot be exported.</td></tr>
 <tr><td>Windows</td><td>Encrypted with Windows Data Protection (DPAPI), which ties them to your Windows account, in a file in the data folder above.</td></tr>
 <tr><td>Linux</td><td>Your desktop keyring (GNOME Keyring, KWallet or another Secret Service provider), which encrypts them with your login password.</td></tr>
-<tr><td>Linux without a keyring</td><td>If no keyring has ever worked on this computer, the app keeps credentials in an encrypted file (<code>secrets.ssgvault</code>, AES-256-GCM) in the data folder, with its key in <code>device_vault.key</code> beside it, readable only by your user account. This protects them from other user accounts on the computer, but not from programs running as you. If a keyring has worked here before and is only locked, the app refuses to save and asks you to unlock it instead.</td></tr>
+<tr><td>Linux without a keyring</td><td>If no keyring has ever worked on this computer, the app keeps credentials in an encrypted file (<code>secrets.ssgvault</code>, AES-256-GCM) in the data folder, with its key in <code>device_vault.key</code> beside it, readable only by your user account. This protects them from other user accounts on the computer, but not from programs running as you. If a keyring has worked here before and is only locked, the app refuses to save and asks you to unlock it instead. If a keyring becomes available later, the app moves the credentials from that file into it at startup, checks each one, and only then deletes the file and <code>device_vault.key</code>; if anything fails it leaves the file as it was. A vault protected by a passphrase you set is never moved automatically. Settings shows which of these is in use.</td></tr>
 <tr><td>macOS</td><td>Your login Keychain.</td></tr>
 </tbody>
 </table>
@@ -340,7 +340,7 @@
   <li><strong>Downloads</strong> from a server go to the shared Downloads collection on Android, so they appear in your file manager, and to your Downloads folder on a computer.</li>
   <li><strong>Uploads</strong> read only the files you pick in the system file picker, or (on Android) the files you send to the app from another app's Share menu. The app does not browse or index your storage. Shared files are first copied into the app's cache so they can be streamed to the server. Those copies are deleted the next time you share or pick files once they are six hours old, and Android may clear them sooner.</li>
   <li><strong>On a computer,</strong> the app reads <code>~/.ssh/config</code> only when you choose to import from it. It reads the server entries and any certificate file they name, never your private key files. Private key files are read only when you pick one.</li>
-  <li><strong>The clipboard</strong> is read only when you paste, and written only when you copy.</li>
+  <li><strong>The clipboard</strong> is read only when you paste, and written only when you copy. A pairing token you copy is removed from the clipboard again after one minute, if it is still what the clipboard holds.</li>
 </ul>
 
 <h2>Android permissions, and why</h2>
@@ -355,20 +355,22 @@
 <tr><td><code>FOREGROUND_SERVICE_SPECIAL_USE</code></td><td>The type of that service on Android 14 and later: keeping an interactive terminal session connected, which has no fixed end.</td></tr>
 <tr><td><code>FOREGROUND_SERVICE_DATA_SYNC</code></td><td>The type of the same service on Android 10 to 13, and on Android 14 and later if Android refuses the special-use type.</td></tr>
 <tr><td><code>POST_NOTIFICATIONS</code></td><td>To show that ongoing notification. Asked for the first time you open a session, never at launch. If you decline, the notification is hidden and the session still works.</td></tr>
-<tr><td><code>USE_BIOMETRIC</code></td><td>For the optional app lock. Android shows its own fingerprint, face or screen-lock prompt, and the app learns only whether you passed. The app never sees or stores fingerprint or face data. Granted at install, with no prompt.</td></tr>
+<tr><td><code>USE_BIOMETRIC</code></td><td>For the optional app lock. Android shows its own fingerprint, face or screen-lock prompt, and the app learns only whether you passed. The app never sees or stores fingerprint or face data. An optional setting also accepts face unlock that Android rates as basic. Granted at install, with no prompt.</td></tr>
 <tr><td><code>WRITE_EXTERNAL_STORAGE</code>, Android 9 and older only</td><td>To save downloads into the shared Downloads folder on those versions. Android 10 and newer need no storage permission for this, and the app does not ask for one.</td></tr>
 </tbody>
 </table>
 </div>
 
-<p>While the app lock is on, the app also tells Android to keep its screen out of screenshots and out of the recent-apps preview.</p>
+<p>While the app lock is on, the app also tells Android to keep its screen out of screenshots and out of the recent-apps preview. Screens that show a secret (pairing a phone or an assistant, backup and vault passphrases) do the same while they are open, even with the app lock off.</p>
 
 <h2>Windows, Linux and macOS</h2>
 
 <ul>
-  <li><strong>App lock on Windows</strong> uses Windows Hello (your PIN, fingerprint or face). Windows shows the prompt, and the app learns only whether you passed. App lock is not available on Linux or macOS.</li>
+  <li><strong>App lock on Windows</strong> uses Windows Hello (your PIN, fingerprint or face). Windows shows the prompt, and the app learns only whether you passed. </li>
+  <li><strong>App lock on Linux</strong> uses a passcode you set in the app. The app keeps only a salted Argon2id hash of it, in your desktop keyring with your saved credentials (or in the encrypted file described above where there is no keyring), never the passcode itself. If fprintd is installed and you have enrolled a fingerprint, you can also unlock by touching the reader: the app asks the system's fprintd service and gets back only match or no match, and never sees any fingerprint data. In a snap or Flatpak, which cannot reach fprintd, only the passcode is offered.</li>
+  <li><strong>App lock is not available on macOS.</strong></li>
   <li><strong>Pairing an AI assistant</strong> (the AI Bridge's local channel and launcher) is available on Windows and Linux only; the macOS app never starts it. The built-in assistant, per-server AI access and the activity log are available on every platform.</li>
-  <li><strong>The Linux snap</strong> reaches your keyring through the <code>password-manager-service</code> interface, which snapd does not connect automatically (<code>sudo snap connect secureshellgo:password-manager-service</code>). Until it is connected, the snap cannot see a keyring, and it uses the encrypted file described above for credentials.</li>
+  <li><strong>The Linux snap</strong> reaches your keyring through the <code>password-manager-service</code> interface, which snapd does not connect automatically (<code>sudo snap connect secureshellgo:password-manager-service</code>). Until it is connected, the snap cannot see a keyring, so it will not save a credential and shows that command instead of quietly keeping the credential in a file. A snap that already has an encrypted file from an earlier version keeps using it, and moves it into the keyring once the interface is connected.</li>
 </ul>
 
 <h2>Third-party software</h2>

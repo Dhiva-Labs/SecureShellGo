@@ -381,13 +381,50 @@
   "@hostListDismiss": {
     "description": "Host list: tooltip of the button that closes a banner."
   },
-  "hostListEmptyTitle": "No saved hosts yet",
-  "@hostListEmptyTitle": {
-    "description": "Host list: title shown when no hosts are saved."
+  "welcomeTitle": "Your servers, one tap away",
+  "@welcomeTitle": {
+    "description": "Host list welcome panel (no saved hosts): headline."
   },
-  "hostListEmptyBody": "Add a server to connect to it in one tap next time. Passwords and keys are stored encrypted on this device.",
-  "@hostListEmptyBody": {
-    "description": "Host list: text under hostListEmptyTitle."
+  "welcomeBody": "An SSH terminal and SFTP file browser for servers you run. Passwords and keys stay encrypted on this device.",
+  "@welcomeBody": {
+    "description": "Host list welcome panel: one-sentence description of the app under the headline."
+  },
+  "welcomeRestoreBackup": "Restore a backup",
+  "@welcomeRestoreBackup": {
+    "description": "Host list welcome panel: button that opens the backup screen to restore a backup."
+  },
+  "welcomeTrustEncrypted": "Encrypted on this device",
+  "@welcomeTrustEncrypted": {
+    "description": "Host list welcome panel: short trust label, secrets are encrypted on this device."
+  },
+  "welcomeTrustOpenSource": "Open source",
+  "@welcomeTrustOpenSource": {
+    "description": "Host list welcome panel: short trust label, the app is open source."
+  },
+  "welcomeTrustNoAccount": "No account, no ads",
+  "@welcomeTrustNoAccount": {
+    "description": "Host list welcome panel: short trust label, no account is needed and there are no ads."
+  },
+  "hostListRecent": "Recent",
+  "@hostListRecent": {
+    "description": "Host list: header of the row of recently connected hosts."
+  },
+  "hostListConnectedBadge": "Connected",
+  "@hostListConnectedBadge": {
+    "description": "Host list: screen-reader label of the dot on a host avatar while a session to it is live."
+  },
+  "hostListActionDuplicate": "Duplicate",
+  "@hostListActionDuplicate": {
+    "description": "Host menu: creates a new host form prefilled from this host, without its credentials."
+  },
+  "hostListDuplicateName": "{name} (copy)",
+  "@hostListDuplicateName": {
+    "description": "Default name for a duplicated host.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "hostListNoMatches": "No hosts match \"{query}\"",
   "@hostListNoMatches": {
@@ -1355,6 +1392,52 @@
   "@settingsTitle": {
     "description": "Settings screen: app bar title."
   },
+  "hostKeyNewTypeTitle": "Host key type is different",
+  "@hostKeyNewTypeTitle": {
+    "description": "Host key dialog: title when a trusted server offers a key of a type we hold nothing for. A possible downgrade attack; keep it alarming but shorter than the changed-key title."
+  },
+  "hostKeyNewTypeWarning": "The server at {host} presented a {keyType} key, which is a different key type from the one you saved for this host. A server can legitimately gain a new key, but this can also mean someone is intercepting the connection and steering it to a key they control. Only continue if you know this server was given a new host key.",
+  "@hostKeyNewTypeWarning": {
+    "description": "Host key dialog: warning when a host we already trust presents a key of a different type than the saved one. Security text: keep it as strong; it can mean an attack.",
+    "placeholders": {
+      "host": {
+        "type": "String",
+        "example": "web-01.example.com:22"
+      },
+      "keyType": {
+        "type": "String",
+        "example": "ssh-ed25519"
+      }
+    }
+  },
+  "clipboardCopiedClearsSoon": "Copied — clears in 1 minute",
+  "@clipboardCopiedClearsSoon": {
+    "description": "Snackbar after a pairing token or similar secret is copied; the app empties the clipboard again after one minute."
+  },
+  "secretStorageTitle": "Secrets stored in",
+  "@secretStorageTitle": {
+    "description": "Settings > Security: label of the row saying where saved passwords and keys are stored."
+  },
+  "secretStorageKeyring": "System keyring",
+  "@secretStorageKeyring": {
+    "description": "Settings > Security: secrets are stored in the operating system keyring."
+  },
+  "secretStorageDeviceFile": "Encrypted file on this device",
+  "@secretStorageDeviceFile": {
+    "description": "Settings > Security: secrets are stored in an encrypted file on this device (used when there is no system keyring)."
+  },
+  "secretStoragePassphraseVault": "Passphrase-protected vault",
+  "@secretStoragePassphraseVault": {
+    "description": "Settings > Security: secrets are in a vault protected by a passphrase the user typed."
+  },
+  "secretStorageKeyringLocked": "System keyring (not reachable right now)",
+  "@secretStorageKeyringLocked": {
+    "description": "Settings > Security: the system keyring is used here but cannot be reached right now."
+  },
+  "secretStorageNotSetUp": "Nothing saved yet",
+  "@secretStorageNotSetUp": {
+    "description": "Settings > Security: nothing has been saved yet, so there is no secret store."
+  },
   "settingsAppearance": "Appearance",
   "@settingsAppearance": {
     "description": "Settings: section header for the look of the app (style, brightness, language)."
@@ -1627,7 +1710,7 @@
   "@settingsAppLockExplanation": {
     "description": "Settings > Security: what App lock does and does not do. It only hides the screen; it is not what encrypts passwords. Keep that distinction exact."
   },
-  "settingsAppLockLinux": "Linux has no per-app unlock that {appName} can use without administrator rights, which would lock out anyone who does not have them.",
+  "settingsAppLockLinux": "{appName} has nowhere safe to keep an app passcode here, because no system keyring is reachable.",
   "@settingsAppLockLinux": {
     "description": "Settings > Security: why App lock is unavailable on Linux.",
     "placeholders": {
@@ -2263,6 +2346,136 @@
       }
     }
   },
+  "appLockPasscodeLabel": "Passcode",
+  "@appLockPasscodeLabel": {
+    "description": "App lock gate on Linux: label of the passcode field."
+  },
+  "appLockPasscodeWrong": "That passcode is not right.",
+  "@appLockPasscodeWrong": {
+    "description": "App lock gate on Linux: shown under the passcode field after a wrong passcode."
+  },
+  "appLockPasscodeUnreadable": "The passcode could not be read. Unlock your system keyring and try again.",
+  "@appLockPasscodeUnreadable": {
+    "description": "App lock gate on Linux: shown when the stored passcode could not be read, as opposed to being wrong."
+  },
+  "appLockFingerprintHint": "Touch the fingerprint reader",
+  "@appLockFingerprintHint": {
+    "description": "App lock gate on Linux: shown while waiting for the fingerprint reader; the passcode field is below it as the alternative."
+  },
+  "appLockFingerprintRetry": "Use fingerprint",
+  "@appLockFingerprintRetry": {
+    "description": "App lock gate on Linux: button that waits for the fingerprint reader again after it stopped."
+  },
+  "appLockPasscodeSetTitle": "Set an app passcode",
+  "@appLockPasscodeSetTitle": {
+    "description": "Settings > App lock on Linux: title of the dialog that sets the passcode."
+  },
+  "appLockPasscodeSetBody": "Choose a passcode to open {appName}. Use at least {count} characters. Only a hash is kept, so it cannot be recovered if you forget it.",
+  "@appLockPasscodeSetBody": {
+    "description": "Settings > App lock on Linux: explains the new passcode. {count} is the minimum length.",
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "appLockPasscodeChangeTitle": "Change passcode",
+  "@appLockPasscodeChangeTitle": {
+    "description": "Settings > App lock on Linux: row and dialog title for changing the passcode."
+  },
+  "appLockPasscodeRemoveTitle": "Turn off app lock",
+  "@appLockPasscodeRemoveTitle": {
+    "description": "Settings > App lock on Linux: title of the dialog shown when turning the lock off."
+  },
+  "appLockPasscodeRemoveBody": "Enter your passcode to turn the app lock off.",
+  "@appLockPasscodeRemoveBody": {
+    "description": "Settings > App lock on Linux: asks for the passcode before turning the lock off."
+  },
+  "appLockPasscodeCurrent": "Current passcode",
+  "@appLockPasscodeCurrent": {
+    "description": "Passcode dialog: label of the field for the passcode in use now."
+  },
+  "appLockPasscodeNew": "New passcode",
+  "@appLockPasscodeNew": {
+    "description": "Passcode dialog: label of the field for the new passcode."
+  },
+  "appLockPasscodeRepeat": "Repeat the passcode",
+  "@appLockPasscodeRepeat": {
+    "description": "Passcode dialog: label of the field that repeats the new passcode."
+  },
+  "appLockPasscodeTooShort": "Use at least {count} characters.",
+  "@appLockPasscodeTooShort": {
+    "description": "Passcode dialog: the new passcode is shorter than the minimum. {count} is the minimum length.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "appLockPasscodeMismatch": "The two passcodes do not match.",
+  "@appLockPasscodeMismatch": {
+    "description": "Passcode dialog: the two new passcodes differ."
+  },
+  "appLockPasscodeSaveFailed": "The passcode could not be saved. Unlock your system keyring and try again.",
+  "@appLockPasscodeSaveFailed": {
+    "description": "Passcode dialog: the hash could not be written to the system keyring."
+  },
+  "appLockPasscodeCancel": "Cancel",
+  "@appLockPasscodeCancel": {
+    "description": "Passcode dialog: cancel button."
+  },
+  "appLockPasscodeSave": "Save",
+  "@appLockPasscodeSave": {
+    "description": "Passcode dialog: save button."
+  },
+  "appLockPasscodeTurnOff": "Turn off",
+  "@appLockPasscodeTurnOff": {
+    "description": "Passcode dialog: button that turns the app lock off."
+  },
+  "settingsAppLockPasscodeExplanation": "Locks the app with a passcode that is kept only as a hash in your system keyring. A fingerprint reader set up with fprintd can open it too. It hides the screen; it is not what encrypts your saved passwords.",
+  "@settingsAppLockPasscodeExplanation": {
+    "description": "Settings > App lock on Linux: what the lock is. It hides the screen; it is not what encrypts passwords. Keep that distinction exact. fprintd is the Linux fingerprint service; keep the name."
+  },
+  "settingsAppLockSetupPasscode": "Turning this on asks you to set a passcode first.",
+  "@settingsAppLockSetupPasscode": {
+    "description": "Settings > App lock: said where a passcode must be set up before the lock can be on."
+  },
+  "settingsAppLockBasicBiometrics": "Allow basic face unlock",
+  "@settingsAppLockBasicBiometrics": {
+    "description": "Settings > App lock on Android: switch that also accepts basic (Class 2, weak) face unlock."
+  },
+  "settingsAppLockBasicBiometricsHint": "Lets face unlock work on phones where it isn't rated as secure as fingerprint. Easier to fool with a photo.",
+  "@settingsAppLockBasicBiometricsHint": {
+    "description": "Settings > App lock on Android: what the basic face unlock switch does and its cost."
+  },
+  "settingsAppLockUses": "Uses {methods} or your screen lock",
+  "@settingsAppLockUses": {
+    "description": "Settings > App lock on Android: which unlock methods this phone has. {methods} is a list such as \"fingerprint, face\".",
+    "placeholders": {
+      "methods": {
+        "type": "String"
+      }
+    }
+  },
+  "appLockMethodFingerprint": "fingerprint",
+  "@appLockMethodFingerprint": {
+    "description": "Unlock method name, lower case, inserted into a list in a sentence."
+  },
+  "appLockMethodFace": "face",
+  "@appLockMethodFace": {
+    "description": "Unlock method name, lower case, inserted into a list in a sentence."
+  },
+  "appLockMethodIris": "iris",
+  "@appLockMethodIris": {
+    "description": "Unlock method name, lower case, inserted into a list in a sentence."
+  },
+  "appLockMethodSeparator": ", ",
+  "@appLockMethodSeparator": {
+    "description": "Separator between items of the list of unlock methods, including any trailing space."
+  },
   "snippetsTitle": "Snippets",
   "@snippetsTitle": {
     "description": "Snippets screen: app bar title. A snippet is a saved shell command."
@@ -2757,6 +2970,46 @@
   "sessionUploadFiles": "Upload files…",
   "@sessionUploadFiles": {
     "description": "Session screen: overflow-menu item that picks files on this device to upload, then opens the file browser to choose the folder they go to."
+  },
+  "connectionSecurityTitle": "Connection security",
+  "@connectionSecurityTitle": {
+    "description": "Connection security dialog: title."
+  },
+  "connectionSecurityPostQuantum": "Post-quantum protected",
+  "@connectionSecurityPostQuantum": {
+    "description": "Connection security dialog: status line when the key exchange is post-quantum."
+  },
+  "connectionSecurityNotPostQuantum": "Not post-quantum",
+  "@connectionSecurityNotPostQuantum": {
+    "description": "Connection security dialog: status line when the key exchange is not post-quantum."
+  },
+  "connectionSecurityLegacy": "Legacy algorithms are allowed for this host",
+  "@connectionSecurityLegacy": {
+    "description": "Connection security dialog: warning shown when the host allows legacy algorithms."
+  },
+  "connectionSecurityKex": "Key exchange",
+  "@connectionSecurityKex": {
+    "description": "Connection security dialog: label for the negotiated key exchange algorithm."
+  },
+  "connectionSecurityHostKey": "Host key",
+  "@connectionSecurityHostKey": {
+    "description": "Connection security dialog: label for the host key type."
+  },
+  "connectionSecurityFingerprint": "Fingerprint",
+  "@connectionSecurityFingerprint": {
+    "description": "Connection security dialog: label for the host key SHA256 fingerprint."
+  },
+  "connectionSecurityExplainPostQuantum": "This key exchange protects traffic recorded today against being decrypted later by a quantum computer. Sign-in keys are still classic.",
+  "@connectionSecurityExplainPostQuantum": {
+    "description": "Connection security dialog: explainer when the session is post-quantum."
+  },
+  "connectionSecurityExplainClassic": "This server doesn't offer a post-quantum key exchange. OpenSSH 8.5 or later offers one (sntrup761x25519 or mlkem768x25519), if the server's settings allow it.",
+  "@connectionSecurityExplainClassic": {
+    "description": "Connection security dialog: explainer when the server offers no post-quantum key exchange."
+  },
+  "connectionSecurityClose": "Close",
+  "@connectionSecurityClose": {
+    "description": "Connection security dialog: close button."
   },
   "filesHideBrowser": "Hide file browser",
   "@filesHideBrowser": {

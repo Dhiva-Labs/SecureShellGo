@@ -127,9 +127,9 @@ class SecretVault {
 
   File? _file;
 
-  /// Cached once true. A vault is never deleted by anything in this app, so
-  /// "it exists" cannot become false — and [resolve] on the composite backend
-  /// asks on every single read, write and delete.
+  /// Cached once true. Only a finished migration deletes a vault, so
+  /// "it exists" only becomes false through [deleteVaultFile] — and [resolve]
+  /// on the composite backend asks on every single read, write and delete.
   bool _exists = false;
 
   /// The vault key, for this session only. Null when locked.
@@ -293,7 +293,7 @@ class SecretVault {
   /// The in-memory map is replaced only once the new file is on disk, so a
   /// failed write leaves memory and disk agreeing on the previous contents
   /// rather than drifting apart.
-  Future<void> write(String key, String value) async {
+  Future<void> write(String key, String value) => _serialized(() async {
     final current = _secrets;
     final vaultKey = _key;
     final wrapMode = _wrapMode;
@@ -312,9 +312,9 @@ class SecretVault {
       secrets: next,
     );
     _secrets = next;
-  }
+  });
 
-  Future<void> delete(String key) async {
+  Future<void> delete(String key) => _serialized(() async {
     final current = _secrets;
     final vaultKey = _key;
     final wrapMode = _wrapMode;
@@ -334,7 +334,55 @@ class SecretVault {
       secrets: next,
     );
     _secrets = next;
+  });
+
+  /// Writes and deletes run one at a time, so [lockWhenIdle] has something
+  /// to wait for: locking zeroes the key a write in flight is sealing under.
+  Future<void> _tail = Future<void>.value();
+
+  Future<T> _serialized<T>(Future<T> Function() operation) {
+    final result = _tail.then((_) => operation());
+    _tail = result.then((_) {}, onError: (_) {});
+    return result;
   }
+
+  /// [lock], once any write or delete already under way has finished.
+  Future<void> lockWhenIdle() => _serialized(() async => lock());
+
+  /// A copy of every secret, for moving them elsewhere. Throws
+  /// [SecretVaultLockedException] while locked.
+  Map<String, String> entries() {
+    final secrets = _secrets;
+    if (secrets == null) throw const SecretVaultLockedException();
+    return Map<String, String>.unmodifiable(secrets);
+  }
+
+  /// Removes the vault file and locks. For migration only, after every
+  /// secret in it has been copied somewhere and read back.
+  ///
+  /// With [unlessChangedFrom], refuses (throws [SecretVaultStateException])
+  /// if the vault no longer holds exactly those entries — a credential saved
+  /// while they were being copied would otherwise be deleted unmoved.
+  Future<void> deleteVaultFile({
+    Map<String, String>? unlessChangedFrom,
+  }) =>
+      _serialized(() async {
+        final expected = unlessChangedFrom;
+        if (expected != null) {
+          final current = _secrets;
+          if (current == null ||
+              current.length != expected.length ||
+              expected.entries.any((e) => current[e.key] != e.value)) {
+            throw const SecretVaultStateException(
+              'The vault changed while it was being moved.',
+            );
+          }
+        }
+        lock();
+        final file = await _resolveFile();
+        if (await file.exists()) await file.delete();
+        _exists = false;
+      });
 
   static void _requireKeyLength(Uint8List key) {
     if (key.length != keyLength) {

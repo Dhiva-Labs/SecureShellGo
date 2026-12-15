@@ -125,6 +125,7 @@ void main() {
     required bool keyringAvailable,
   }) {
     return CompositeSecureStorageBackend(
+        environment: const {},
       keyring: keyring,
       vault: SecretVault(
         file: File('${dir.path}/${SecretVault.fileName}'),

@@ -6,6 +6,7 @@ import 'package:dartssh2/dartssh2.dart';
 
 import '../models/host.dart';
 import '../models/known_host.dart';
+import 'connection_security.dart';
 import 'diagnostics_log.dart';
 import 'host_field_input.dart';
 import 'host_key_policy.dart';
@@ -79,14 +80,51 @@ class InboundWatchSocket implements SSHSocket {
   Future<void> flush() => _inner.flush();
 }
 
+/// The host-key signature algorithms that prove a key of the canonical
+/// [keyType] (as stored in known hosts), strongest first.
+List<SSHHostkeyType> hostkeyTypesFor(String keyType) => switch (keyType) {
+      'ssh-ed25519' => [SSHHostkeyType.ed25519],
+      'ssh-rsa' => [SSHHostkeyType.rsaSha512, SSHHostkeyType.rsaSha256],
+      'ecdsa-sha2-nistp256' => [SSHHostkeyType.ecdsa256],
+      'ecdsa-sha2-nistp384' => [SSHHostkeyType.ecdsa384],
+      'ecdsa-sha2-nistp521' => [SSHHostkeyType.ecdsa521],
+      _ => const [],
+    };
+
 /// The algorithms to offer [host]: the SSH library's own defaults — modern
 /// OpenSSH's — with the legacy ones appended *after* them when the host has
 /// [Host.legacyAlgorithms] set, so a server that speaks anything newer still
 /// negotiates that and only one that speaks nothing else falls through to
 /// the old.
-SSHAlgorithms sshAlgorithmsFor(Host host) {
+///
+/// [pinnedKeyTypes] are the key types already trusted for this host. They go
+/// first in the host-key list, so a server holding that key is asked for it
+/// and a machine-in-the-middle cannot slip in by offering only another type;
+/// every other type stays on offer after them, so a server that legitimately
+/// gained a new key still connects (with a loud prompt, see
+/// [HostKeyPrompt.hostHasOtherKeys]).
+SSHAlgorithms sshAlgorithmsFor(
+  Host host, {
+  Iterable<String> pinnedKeyTypes = const [],
+}) {
   const defaults = SSHAlgorithms();
-  if (!host.legacyAlgorithms) return defaults;
+  final pinned = <SSHHostkeyType>[
+    for (final type in pinnedKeyTypes) ...hostkeyTypesFor(type),
+  ];
+  List<SSHHostkeyType> ordered(List<SSHHostkeyType> rest) => [
+        ...pinned,
+        for (final type in rest)
+          if (!pinned.contains(type)) type,
+      ];
+  if (!host.legacyAlgorithms) {
+    if (pinned.isEmpty) return defaults;
+    return SSHAlgorithms(
+      kex: defaults.kex,
+      hostkey: ordered(defaults.hostkey),
+      cipher: defaults.cipher,
+      mac: defaults.mac,
+    );
+  }
   return SSHAlgorithms(
     kex: [
       ...defaults.kex,
@@ -94,7 +132,7 @@ SSHAlgorithms sshAlgorithmsFor(Host host) {
       SSHKexType.dhGexSha1,
       SSHKexType.dh1Sha1,
     ],
-    hostkey: [...defaults.hostkey, SSHHostkeyType.rsaSha1],
+    hostkey: ordered([...defaults.hostkey, SSHHostkeyType.rsaSha1]),
     cipher: [
       ...defaults.cipher,
       SSHCipherType.aes256cbc,
@@ -307,6 +345,10 @@ class SshJumpLink {
 abstract class SessionTransport {
   Host get host;
 
+  /// What this connection negotiated, or null when unknown (a fake, or no
+  /// key exchange has completed yet).
+  ConnectionSecurity? get connectionSecurity => null;
+
   /// Completes when the transport goes away for any reason.
   Future<void> get done;
 
@@ -435,6 +477,16 @@ class SshConnection implements SessionTransport {
   final Host host;
 
   final SSHSocket socket;
+
+  /// The final hop's key exchange and host key; through a jump host that is
+  /// this client, not a bastion's.
+  @override
+  ConnectionSecurity? get connectionSecurity => ConnectionSecurity.fromKex(
+        client.negotiatedKex,
+        legacyAlgorithms: host.legacyAlgorithms,
+        hostKeyType: hostKey?.keyType,
+        hostKeyFingerprint: hostKey?.fingerprint,
+      );
 
   /// When bytes last arrived from the server, or null before any have.
   ///
@@ -1030,6 +1082,8 @@ class SshService {
     var userRejectedKey = false;
     VerifiedHostKey? verifiedKey;
     final watched = InboundWatchSocket(socket);
+    final pinnedKeyTypes =
+        await knownHosts.keyTypesFor(host.hostname, host.port);
 
     // Null unless the caller asked for forwarding, and the difference is not
     // cosmetic: dartssh2 decides per *client* whether to put an
@@ -1098,7 +1152,7 @@ class SshService {
       ],
       agentHandler: agentSlot,
       forwarding: forwarding,
-      algorithms: sshAlgorithmsFor(host),
+      algorithms: sshAlgorithmsFor(host, pinnedKeyTypes: pinnedKeyTypes),
       // Not offered again once the server has refused it — see [_login].
       onPasswordRequest: usesPassword && !savedPasswordRejected
           ? () => credentials.password

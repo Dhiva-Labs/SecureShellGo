@@ -12,11 +12,15 @@ import '../services/quick_connect_parser.dart';
 /// mirroring how this bar leaves an ephemeral host to whatever screen
 /// prompts for its credentials.
 class QuickConnectBar extends StatefulWidget {
-  const QuickConnectBar({super.key, required this.onTarget});
+  const QuickConnectBar({super.key, required this.onTarget, this.focusNode});
 
   /// Called with a target once the input parses cleanly. Never called for
   /// bad input — that shows inline instead.
   final void Function(QuickConnectTarget target) onTarget;
+
+  /// Lets the host that owns the bar move focus into the field (the welcome
+  /// panel's Quick connect button does). Null leaves focus to the field.
+  final FocusNode? focusNode;
 
   @override
   State<QuickConnectBar> createState() => _QuickConnectBarState();
@@ -57,6 +61,7 @@ class _QuickConnectBarState extends State<QuickConnectBar> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: TextField(
         controller: _controller,
+        focusNode: widget.focusNode,
         autocorrect: false,
         enableSuggestions: false,
         textCapitalization: TextCapitalization.none,

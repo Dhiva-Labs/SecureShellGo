@@ -188,6 +188,10 @@ void main() {
 
   group('the ⋮ on a host', () {
     testWidgets('with a mouse, opens the menu from the button', (tester) async {
+      // Tall enough for the whole menu to drop from the button.
+      tester.view.physicalSize = const Size(1280, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await pumpHostList(
         tester,
         profile: _profileOf(_mouse, keyboard: true),

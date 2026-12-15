@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import '../services/app_lock.dart';
 import '../services/app_lock_controller.dart';
 
 /// The full-screen gate that covers the app while it is locked.
@@ -76,10 +77,25 @@ class _AppLockGateState extends State<AppLockGate>
   /// [didChangeDependencies], since [initState] cannot look the language up.
   String? _reason;
 
+  /// Whether a fingerprint reader is there to wait on (Linux). Asked at start
+  /// and on every return to the app, since a finger can be enrolled while it
+  /// is away.
+  bool _fingerprint = false;
+
+  Future<void> _refreshFingerprint() async {
+    final lock = widget.controller.passcodeLock;
+    if (lock == null) return;
+    final available = await lock.fingerprintAvailable();
+    if (mounted && available != _fingerprint) {
+      setState(() => _fingerprint = available);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_refreshFingerprint());
     _subscription = widget.controller.changes.listen((_) {
       if (!mounted) return;
       setState(_syncCooldownTicker);
@@ -98,11 +114,21 @@ class _AppLockGateState extends State<AppLockGate>
     _promptIfNeeded();
   }
 
-  Future<void> _authenticate() {
+  Future<void> _authenticate() async {
     final reason = _reason;
-    return reason == null
-        ? widget.controller.authenticate()
-        : widget.controller.authenticate(reason: reason);
+    final controller = widget.controller;
+    final outcome = reason == null
+        ? await controller.authenticate()
+        : await controller.authenticate(reason: reason);
+    // A finger that did not match is a try like any other, and the next touch
+    // should not need a button. Bounded by the cooldown, which refuses it.
+    if (outcome == AppLockOutcome.failed &&
+        mounted &&
+        controller.passcodeLock != null &&
+        controller.isLocked &&
+        !controller.isInCooldown()) {
+      unawaited(_authenticate());
+    }
   }
 
   @override
@@ -142,11 +168,14 @@ class _AppLockGateState extends State<AppLockGate>
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
         widget.controller.onBackgrounded();
+        // Do not keep the reader held while nobody is looking.
+        widget.controller.cancelPending();
       case AppLifecycleState.resumed:
         widget.controller.onForegrounded();
         // Coming back to a locked app should raise the sheet again, even if
         // one was already dismissed before leaving.
         _autoPrompted = false;
+        unawaited(_refreshFingerprint());
         _promptIfNeeded();
       case AppLifecycleState.inactive:
       case AppLifecycleState.detached:
@@ -193,14 +222,29 @@ class _AppLockGateState extends State<AppLockGate>
       children: [
         // Still built, still running: the sessions behind this are the whole
         // reason the lock is not a disconnect.
-        ExcludeSemantics(
+        //
+        // Excluded from focus as well as from pointers and semantics: the
+        // keyboard goes to whatever has focus, and a terminal that kept it
+        // would receive the passcode being typed into the gate.
+        ExcludeFocus(
           excluding: locked,
-          child: AbsorbPointer(absorbing: locked, child: widget.child),
+          child: ExcludeSemantics(
+            excluding: locked,
+            child: AbsorbPointer(absorbing: locked, child: widget.child),
+          ),
         ),
         if (locked)
-          _LockCover(
-            controller: widget.controller,
-            onUnlock: () => unawaited(_authenticate()),
+          // Its own [Overlay]: the gate sits above the Navigator, so there is
+          // no ancestor one for a text field's selection handles and
+          // context menu — a field here asserts without it.
+          Positioned.fill(
+            child: _CoverOverlay(
+              builder: (_) => _LockCover(
+                controller: widget.controller,
+                fingerprint: _fingerprint,
+                onUnlock: () => unawaited(_authenticate()),
+              ),
+            ),
           ),
       ],
     );
@@ -208,9 +252,14 @@ class _AppLockGateState extends State<AppLockGate>
 }
 
 class _LockCover extends StatelessWidget {
-  const _LockCover({required this.controller, required this.onUnlock});
+  const _LockCover({
+    required this.controller,
+    required this.onUnlock,
+    required this.fingerprint,
+  });
 
   final AppLockController controller;
+  final bool fingerprint;
   final VoidCallback onUnlock;
 
   @override
@@ -264,7 +313,37 @@ class _LockCover extends StatelessWidget {
                       ),
                       textAlign: TextAlign.center,
                     )
-                  else
+                  else if (controller.passcodeLock != null) ...[
+                    if (fingerprint &&
+                        controller.state.phase == AppLockPhase.authenticating)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.fingerprint,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                l10n.appLockFingerprintHint,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    _PasscodeEntry(controller: controller),
+                    if (fingerprint &&
+                        controller.state.phase != AppLockPhase.authenticating)
+                      TextButton.icon(
+                        onPressed: onUnlock,
+                        icon: const Icon(Icons.fingerprint),
+                        label: Text(l10n.appLockFingerprintRetry),
+                      ),
+                  ] else
                     FilledButton.icon(
                       onPressed: busy ? null : onUnlock,
                       icon: const Icon(Icons.lock_open_outlined),
@@ -307,4 +386,130 @@ class _LockCover extends StatelessWidget {
     if (seconds < 60) return l10n.appLockTooManySeconds(seconds);
     return l10n.appLockTooManyMinutes((seconds / 60).ceil());
   }
+}
+
+/// The passcode field and its Unlock button (Linux).
+///
+/// Obscured, submitted with Enter or the button, and emptied after every
+/// attempt so a wrong one is never left on screen to be edited by whoever is
+/// standing there.
+class _PasscodeEntry extends StatefulWidget {
+  const _PasscodeEntry({required this.controller});
+
+  final AppLockController controller;
+
+  @override
+  State<_PasscodeEntry> createState() => _PasscodeEntryState();
+}
+
+class _PasscodeEntryState extends State<_PasscodeEntry> {
+  final TextEditingController _text = TextEditingController();
+  final FocusNode _focus = FocusNode();
+  bool _checking = false;
+  bool _wrong = false;
+  bool _unreadable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Asked for outright rather than left to `autofocus`, which only wins
+    // when nothing else in the scope holds focus.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_checking || _text.text.isEmpty) return;
+    final typed = _text.text;
+    setState(() => _checking = true);
+    final outcome = await widget.controller.submitPasscode(typed);
+    if (!mounted) return;
+    _text.clear();
+    setState(() {
+      _checking = false;
+      _wrong = outcome == AppLockOutcome.failed;
+      _unreadable = outcome == AppLockOutcome.cancelled;
+    });
+    _focus.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _text,
+          focusNode: _focus,
+          autofocus: true,
+          obscureText: true,
+          enableSuggestions: false,
+          autocorrect: false,
+          readOnly: _checking,
+          onSubmitted: (_) => unawaited(_submit()),
+          decoration: InputDecoration(
+            labelText: l10n.appLockPasscodeLabel,
+            errorText: _wrong
+                ? l10n.appLockPasscodeWrong
+                : _unreadable
+                ? l10n.appLockPasscodeUnreadable
+                : null,
+            prefixIcon: const Icon(Icons.password_outlined),
+          ),
+        ),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          onPressed: _checking ? null : () => unawaited(_submit()),
+          icon: const Icon(Icons.lock_open_outlined),
+          label: Text(_checking ? l10n.appLockWaiting : l10n.appLockUnlock),
+        ),
+      ],
+    );
+  }
+}
+
+/// An [Overlay] holding a single entry that is rebuilt whenever its parent
+/// rebuilds with a new [builder] — an entry's own builder is otherwise only
+/// run when the overlay is told to.
+class _CoverOverlay extends StatefulWidget {
+  const _CoverOverlay({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  State<_CoverOverlay> createState() => _CoverOverlayState();
+}
+
+class _CoverOverlayState extends State<_CoverOverlay> {
+  late final OverlayEntry _entry = OverlayEntry(
+    builder: (context) => widget.builder(context),
+  );
+
+  @override
+  void didUpdateWidget(_CoverOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _entry.markNeedsBuild();
+    });
+  }
+
+  @override
+  void dispose() {
+    _entry.remove();
+    _entry.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Overlay(initialEntries: [_entry]);
 }

@@ -27,6 +27,7 @@ import 'package:secure_shell_go/theme.dart';
 
 import 'support/link_transport.dart';
 import 'support/scripted_ssh_peer.dart';
+import 'support/temp_dir.dart';
 
 /// A group's "Connect all" and "Push files…", and a host's "Upload files…",
 /// driven through the real host list with every connection faked.
@@ -150,29 +151,28 @@ class _SilentForeground implements SessionForegroundChannel {
 /// Every session runs over a [LinkTransport] for its host: a dialled
 /// [SshConnection] is swapped for one, so no session ever touches SSH.
 SessionManager _buildManager() => SessionManager(
-      foreground: SessionForegroundController(channel: _SilentForeground()),
-      createController: (connection, resolve, resolveCreds) =>
-          SessionController(
-        connection: connection is SshConnection
-            ? LinkTransport(host: connection.host)
-            : connection,
-        storage: _StubStorage(),
-        openFileSystem: () async => _EmptyFs(),
-        resolveRemoteTarget: resolve,
-        resolveDestinationCredentials: resolveCreds,
-        keepaliveScheduler: (_, tick) => CrankTimer(tick),
-      ),
-    );
+  foreground: SessionForegroundController(channel: _SilentForeground()),
+  createController: (connection, resolve, resolveCreds) => SessionController(
+    connection: connection is SshConnection
+        ? LinkTransport(host: connection.host)
+        : connection,
+    storage: _StubStorage(),
+    openFileSystem: () async => _EmptyFs(),
+    resolveRemoteTarget: resolve,
+    resolveDestinationCredentials: resolveCreds,
+    keepaliveScheduler: (_, tick) => CrankTimer(tick),
+  ),
+);
 
 Host _host(String id, String label, {String? group = 'Work'}) => Host(
-      id: id,
-      label: label,
-      hostname: '$id.example.test',
-      port: 22,
-      username: 'ops',
-      authMethod: SshAuthMethod.password,
-      group: group,
-    );
+  id: id,
+  label: label,
+  hostname: '$id.example.test',
+  port: 22,
+  username: 'ops',
+  authMethod: SshAuthMethod.password,
+  group: group,
+);
 
 final _alpha = _host('a', 'Alpha');
 final _beta = _host('b', 'Beta');
@@ -215,7 +215,7 @@ void main() {
   tearDown(() async {
     await sessions.dispose();
     settings.dispose();
-    if (await dir.exists()) await dir.delete(recursive: true);
+    await deleteTempDir(dir);
   });
 
   /// Lets the stores' real file work finish. Not pumpAndSettle: the host
@@ -455,42 +455,39 @@ void main() {
       },
     );
 
-    testWidgets(
-      'Cancel stops before the next host, and keeps the one already '
-      'dialling if it connects',
-      (tester) async {
-        final betaHeld = Completer<void>();
-        ssh.held['b'] = betaHeld;
-        // Either would be reported if it were tried.
-        ssh.failures['c'] = const SshConnectionException('No route to host.');
-        await pumpHostList(
-          tester,
-          saved: [_beta, _gamma, _delta],
-          withoutCredentials: {'d'},
-        );
+    testWidgets('Cancel stops before the next host, and keeps the one already '
+        'dialling if it connects', (tester) async {
+      final betaHeld = Completer<void>();
+      ssh.held['b'] = betaHeld;
+      // Either would be reported if it were tried.
+      ssh.failures['c'] = const SshConnectionException('No route to host.');
+      await pumpHostList(
+        tester,
+        saved: [_beta, _gamma, _delta],
+        withoutCredentials: {'d'},
+      );
 
-        await chooseFromGroupMenu(tester, 'Connect all');
-        expect(find.text('Connecting to Beta (1 of 3)…'), findsOneWidget);
+      await chooseFromGroupMenu(tester, 'Connect all');
+      expect(find.text('Connecting to Beta (1 of 3)…'), findsOneWidget);
 
-        final cancel = find.widgetWithText(TextButton, 'Cancel');
-        await tester.tap(cancel);
-        await settle(tester);
+      final cancel = find.widgetWithText(TextButton, 'Cancel');
+      await tester.tap(cancel);
+      await settle(tester);
 
-        // Beta's dial cannot be called back, so the strip stays until it
-        // ends, with Cancel no longer offered.
-        expect(find.text('Connecting to Beta (1 of 3)…'), findsOneWidget);
-        expect(tester.widget<TextButton>(cancel).onPressed, isNull);
+      // Beta's dial cannot be called back, so the strip stays until it
+      // ends, with Cancel no longer offered.
+      expect(find.text('Connecting to Beta (1 of 3)…'), findsOneWidget);
+      expect(tester.widget<TextButton>(cancel).onPressed, isNull);
 
-        betaHeld.complete();
-        await settle(tester);
+      betaHeld.complete();
+      await settle(tester);
 
-        expect(ssh.dialled, ['b']);
-        expect(find.byType(AlertDialog), findsNothing);
-        expect(find.byType(SessionsScreen), findsOneWidget);
-        expect(sessions.length, 1);
-        expect(sessions.liveForHost('b'), hasLength(1));
-      },
-    );
+      expect(ssh.dialled, ['b']);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(SessionsScreen), findsOneWidget);
+      expect(sessions.length, 1);
+      expect(sessions.liveForHost('b'), hasLength(1));
+    });
 
     testWidgets(
       'after Cancel, reports only a host that was tried and failed, with '
