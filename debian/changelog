@@ -1,3 +1,18 @@
+secureshellgo (1.10.0~noble1) noble; urgency=medium
+
+  * Post-quantum key exchange: mlkem768x25519-sha256 and
+    sntrup761x25519-sha512 are tried before the classic exchanges, and
+    Connection security in the session menu says which one is in use.
+  * App lock on Linux: a passcode, kept as an Argon2id hash in the
+    keyring, and fingerprint unlock through fprintd.
+  * A welcome screen for first launch; a Recent row, live-session dots,
+    letter avatars and Duplicate on the host list.
+  * A known server that shows a new kind of host key gets the full
+    warning. Password and pairing screens stay out of screenshots on
+    Android, and copied pairing tokens are cleared after a minute.
+
+ -- Dhiva Labs <dhivakar1010@gmail.com>  Tue, 15 Dec 2026 12:00:00 +0530
+
 secureshellgo (1.9.0~noble1) noble; urgency=medium
 
   * Connect all in a group's menu opens a session to every server in it,
