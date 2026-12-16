@@ -2435,6 +2435,22 @@
   "@appLockPasscodeTurnOff": {
     "description": "Passcode dialog: button that turns the app lock off."
   },
+  "appLockForgotPasscode": "Forgot passcode?",
+  "@appLockForgotPasscode": {
+    "description": "App lock screen on Linux: link under the passcode field that explains how to remove a forgotten passcode."
+  },
+  "appLockForgotBody": "Close the app first (this ends open sessions), then run this command in a terminal. It removes only the app passcode: your hosts, saved passwords and keys stay. Then open the app again.",
+  "@appLockForgotBody": {
+    "description": "App lock screen on Linux: shown after Forgot passcode?, above the terminal command that removes the passcode."
+  },
+  "appLockForgotCopy": "Copy command",
+  "@appLockForgotCopy": {
+    "description": "App lock screen on Linux: button that copies the reset command."
+  },
+  "appLockForgotCopied": "Command copied",
+  "@appLockForgotCopied": {
+    "description": "App lock screen on Linux: the copy button's label once the command is copied."
+  },
   "settingsAppLockPasscodeExplanation": "Locks the app with a passcode that is kept only as a hash in your system keyring. A fingerprint reader set up with fprintd can open it too. It hides the screen; it is not what encrypts your saved passwords.",
   "@settingsAppLockPasscodeExplanation": {
     "description": "Settings > App lock on Linux: what the lock is. It hides the screen; it is not what encrypts passwords. Keep that distinction exact. fprintd is the Linux fingerprint service; keep the name."

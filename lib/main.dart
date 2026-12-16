@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import 'screens/remote_desktop_launch.dart';
 import 'services/app_lock.dart';
 import 'services/app_data_paths.dart';
 import 'services/app_lock_controller.dart';
+import 'services/app_lock_reset.dart';
 import 'services/secure_display_coordinator.dart';
 import 'services/vault_lock_watch.dart';
 import 'screens/settings/secret_storage_row.dart';
@@ -59,7 +61,46 @@ import 'widgets/vault_passphrase_dialog.dart';
 // Framework errors, uncaught errors and uncaught async errors go to the
 // on-device diagnostics log, scrubbed of secrets, while its setting is on.
 // See diagnostics_log.dart.
-void main() => DiagnosticsLog.instance.runGuarded(_startApp);
+//
+// `--reset-app-lock`, as the only argument, removes a forgotten Linux app-lock
+// passcode and exits before any window is shown. See app_lock_reset.dart.
+void main(List<String> args) {
+  if (Platform.isLinux && AppLockReset.isRequest(args)) {
+    unawaited(_resetAppLock());
+    return;
+  }
+  DiagnosticsLog.instance.runGuarded(_startApp);
+}
+
+Future<void> _resetAppLock() async {
+  // No window exists yet, so anything left unhandled here would leave a
+  // hidden process with nothing on the terminal. Every path prints and exits.
+  var status = 1;
+  try {
+    WidgetsFlutterBinding.ensureInitialized();
+    status = await AppLockReset.run(
+      storage: createAppSecureStorage(
+        keyring: FlutterSecureStorageBackend(),
+        vault: SecretVault(),
+        state: SecureStorageState(),
+      ),
+      hasTerminal: AppLockReset.stdinIsTerminal(),
+      out: stdout,
+    );
+  } on Object catch (error) {
+    stdout.writeln(
+      'SecureShell Go: the app passcode could not be removed '
+      '(${error.runtimeType}). Run it again, or report it on GitHub.',
+    );
+    status = 1;
+  }
+  try {
+    await stdout.flush();
+  } on Object {
+    // Nothing more can be said.
+  }
+  exit(status);
+}
 
 void _startApp() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -114,13 +155,12 @@ class _SecureShellGoAppState extends State<SecureShellGoApp> {
   // one". One instance, so what one of them learns the other knows.
   late final SecureStorageState _storageState = SecureStorageState();
   late final CompositeSecureStorageBackend _secureStorage =
-      CompositeSecureStorageBackend(
+      createAppSecureStorage(
     log: (message) => unawaited(
       DiagnosticsLog.instance.record(message, null, source: 'Secret storage'),
     ),
     keyring: _keyring,
     vault: _secretVault,
-    keyringAvailable: _keyring.isAvailable,
     state: _storageState,
     requestUnlockPassphrase: _promptVaultPassphrase,
   );
@@ -646,6 +686,7 @@ class _SecureShellGoAppState extends State<SecureShellGoApp> {
       builder: (context, child) => InputProfileScope(
         child: AppLockGate(
           controller: _appLock,
+          passcodeResetCommand: AppLockReset.commandForThisInstall(),
           child: child ?? const SizedBox.shrink(),
         ),
       ),

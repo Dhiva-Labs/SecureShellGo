@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:secure_shell_go/services/app_lock_passcode.dart';
+import 'package:secure_shell_go/services/app_lock_reset.dart';
 import 'package:secure_shell_go/services/composite_secure_storage.dart';
 import 'package:secure_shell_go/services/device_vault_key.dart';
 import 'package:secure_shell_go/services/secret_vault.dart';
@@ -402,6 +404,80 @@ void main() {
         () async {
       keyringWorks = false;
       await expectLater(backend.delete('credentials:host-1'), completes);
+    });
+
+    group('the --reset-app-lock path, through the real composite', () {
+      const passcodeKey = AppLockPasscodeStore.storageKey;
+
+      test('a device-file vault loses the passcode and nothing else',
+          () async {
+        keyringWorks = false;
+        await backend.write('credentials:host-1', 'secret');
+        await backend.write(passcodeKey, 'hash record');
+
+        final result = await AppLockReset.removePasscode(build());
+
+        expect(result, AppLockResetResult.removed);
+        final restarted = build();
+        expect(await restarted.read('credentials:host-1'), 'secret');
+        expect(await restarted.read(passcodeKey), isNull);
+      });
+
+      test('no keyring and none ever: nothing removed, no vault made',
+          () async {
+        keyringWorks = false;
+
+        final result = await AppLockReset.removePasscode(backend);
+
+        expect(result, AppLockResetResult.nothingToRemove);
+        expect(
+          await File('${dir.path}/${SecretVault.fileName}').exists(),
+          isFalse,
+        );
+        expect(
+          await File('${dir.path}/${DeviceVaultKey.fileName}').exists(),
+          isFalse,
+        );
+      });
+
+      test('a keyring seen before and locked now: nothing is deleted',
+          () async {
+        await backend.write('credentials:host-1', 'secret');
+        await backend.write(passcodeKey, 'hash record');
+        keyringWorks = false;
+
+        final result = await AppLockReset.removePasscode(build());
+
+        expect(result, isNot(AppLockResetResult.removed));
+        expect(keyring.data, {
+          'credentials:host-1': 'secret',
+          passcodeKey: 'hash record',
+        });
+        expect(
+          await File('${dir.path}/${SecretVault.fileName}').exists(),
+          isFalse,
+        );
+      });
+
+      test('a passphrase vault is never asked for its passphrase', () async {
+        keyringWorks = false;
+        await plantLegacyVault(const {
+          'credentials:host-1': 'secret',
+          passcodeKey: 'hash record',
+        });
+        var asked = 0;
+        final restarted = build(
+          requestUnlockPassphrase: () async {
+            asked++;
+            return passphrase;
+          },
+        );
+
+        final result = await AppLockReset.removePasscode(restarted);
+
+        expect(result, AppLockResetResult.vaultSealed);
+        expect(asked, 0);
+      });
     });
 
     group('readQuiet, for a caller with nobody to ask', () {

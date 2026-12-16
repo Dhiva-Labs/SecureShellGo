@@ -8,6 +8,7 @@ import 'package:secure_shell_go/models/app_settings.dart';
 import 'package:secure_shell_go/screens/settings_screen.dart';
 import 'package:secure_shell_go/services/app_lock.dart';
 import 'package:secure_shell_go/services/app_lock_controller.dart';
+import 'package:secure_shell_go/services/app_lock_reset.dart';
 import 'package:secure_shell_go/services/host_store.dart';
 import 'package:secure_shell_go/services/known_hosts_service.dart';
 import 'package:secure_shell_go/services/linux_app_lock.dart';
@@ -194,6 +195,49 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('Change passcode'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('Linux: after --reset-app-lock the switch reads off, and '
+      'turning it on asks for a new passcode', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    final storage = MemoryStorage();
+    final auth = LinuxAppLock(
+      passcodes: storeOn(storage),
+      fingerprint: NoReader(),
+    );
+    await tester.runAsync(() async {
+      await auth.setPasscode('forgotten one');
+      // The settings file still says "on": the reset never writes it.
+      await store.save(const AppSettings(appLockEnabled: true));
+      expect(
+        await AppLockReset.removePasscode(storage),
+        AppLockResetResult.removed,
+      );
+    });
+    final lock = AppLockController(
+      authenticator: LinuxAppLock(
+        passcodes: storeOn(storage),
+        fingerprint: NoReader(),
+      ),
+    );
+    addTearDown(lock.dispose);
+    await show(tester, lock);
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final toggle = find.widgetWithText(SwitchListTile, 'App lock');
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(tester.widget<SwitchListTile>(toggle).onChanged, isNotNull);
+    expect(find.text('Change passcode'), findsNothing);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('Set an app passcode'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 

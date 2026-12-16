@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
 import '../services/app_lock.dart';
@@ -46,10 +47,16 @@ class AppLockGate extends StatefulWidget {
     super.key,
     required this.controller,
     required this.child,
+    this.passcodeResetCommand,
   });
 
   final AppLockController controller;
   final Widget child;
+
+  /// The terminal command that removes a forgotten Linux passcode for this
+  /// install (see `AppLockReset`), shown behind "Forgot passcode?". Null
+  /// leaves the link out.
+  final String? passcodeResetCommand;
 
   @override
   State<AppLockGate> createState() => _AppLockGateState();
@@ -243,6 +250,7 @@ class _AppLockGateState extends State<AppLockGate>
                 controller: widget.controller,
                 fingerprint: _fingerprint,
                 onUnlock: () => unawaited(_authenticate()),
+                resetCommand: widget.passcodeResetCommand,
               ),
             ),
           ),
@@ -256,11 +264,13 @@ class _LockCover extends StatelessWidget {
     required this.controller,
     required this.onUnlock,
     required this.fingerprint,
+    this.resetCommand,
   });
 
   final AppLockController controller;
   final bool fingerprint;
   final VoidCallback onUnlock;
+  final String? resetCommand;
 
   @override
   Widget build(BuildContext context) {
@@ -280,7 +290,9 @@ class _LockCover extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 380),
-            child: Padding(
+            // Scrolls only when it must: a short window with the "Forgot
+            // passcode?" help open.
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(32),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -335,7 +347,10 @@ class _LockCover extends StatelessWidget {
                           ],
                         ),
                       ),
-                    _PasscodeEntry(controller: controller),
+                    _PasscodeEntry(
+                      controller: controller,
+                      resetCommand: resetCommand,
+                    ),
                     if (fingerprint &&
                         controller.state.phase != AppLockPhase.authenticating)
                       TextButton.icon(
@@ -394,9 +409,12 @@ class _LockCover extends StatelessWidget {
 /// attempt so a wrong one is never left on screen to be edited by whoever is
 /// standing there.
 class _PasscodeEntry extends StatefulWidget {
-  const _PasscodeEntry({required this.controller});
+  const _PasscodeEntry({required this.controller, this.resetCommand});
 
   final AppLockController controller;
+
+  /// See [AppLockGate.passcodeResetCommand].
+  final String? resetCommand;
 
   @override
   State<_PasscodeEntry> createState() => _PasscodeEntryState();
@@ -408,6 +426,10 @@ class _PasscodeEntryState extends State<_PasscodeEntry> {
   bool _checking = false;
   bool _wrong = false;
   bool _unreadable = false;
+
+  /// Whether the "Forgot passcode?" explanation is open.
+  bool _showReset = false;
+  bool _commandCopied = false;
 
   @override
   void initState() {
@@ -472,6 +494,59 @@ class _PasscodeEntryState extends State<_PasscodeEntry> {
           onPressed: _checking ? null : () => unawaited(_submit()),
           icon: const Icon(Icons.lock_open_outlined),
           label: Text(_checking ? l10n.appLockWaiting : l10n.appLockUnlock),
+        ),
+        if (widget.resetCommand case final command?) ...[
+          const SizedBox(height: 6),
+          TextButton(
+            onPressed: () => setState(() => _showReset = !_showReset),
+            child: Text(l10n.appLockForgotPasscode),
+          ),
+          if (_showReset) _resetHelp(context, command),
+        ],
+      ],
+    );
+  }
+
+  /// How to remove a forgotten passcode: a command run in a terminal. Nothing
+  /// here opens the lock; see `AppLockReset` for why.
+  Widget _resetHelp(BuildContext context, String command) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.appLockForgotBody,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: SelectableText(
+            command,
+            style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+          ),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: command));
+              if (mounted) setState(() => _commandCopied = true);
+            },
+            icon: Icon(_commandCopied ? Icons.check : Icons.copy_outlined),
+            label: Text(
+              _commandCopied
+                  ? l10n.appLockForgotCopied
+                  : l10n.appLockForgotCopy,
+            ),
+          ),
         ),
       ],
     );
