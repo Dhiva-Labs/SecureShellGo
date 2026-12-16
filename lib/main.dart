@@ -73,17 +73,32 @@ void main(List<String> args) {
 }
 
 Future<void> _resetAppLock() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  final status = await AppLockReset.run(
-    storage: createAppSecureStorage(
-      keyring: FlutterSecureStorageBackend(),
-      vault: SecretVault(),
-      state: SecureStorageState(),
-    ),
-    hasTerminal: AppLockReset.stdinIsTerminal(),
-    out: stdout,
-  );
-  await stdout.flush();
+  // No window exists yet, so anything left unhandled here would leave a
+  // hidden process with nothing on the terminal. Every path prints and exits.
+  var status = 1;
+  try {
+    WidgetsFlutterBinding.ensureInitialized();
+    status = await AppLockReset.run(
+      storage: createAppSecureStorage(
+        keyring: FlutterSecureStorageBackend(),
+        vault: SecretVault(),
+        state: SecureStorageState(),
+      ),
+      hasTerminal: AppLockReset.stdinIsTerminal(),
+      out: stdout,
+    );
+  } on Object catch (error) {
+    stdout.writeln(
+      'SecureShell Go: the app passcode could not be removed '
+      '(${error.runtimeType}). Run it again, or report it on GitHub.',
+    );
+    status = 1;
+  }
+  try {
+    await stdout.flush();
+  } on Object {
+    // Nothing more can be said.
+  }
   exit(status);
 }
 
