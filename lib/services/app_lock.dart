@@ -188,9 +188,12 @@ abstract interface class PasscodeAppLock {
 ///    keyring that holds the hash. Someone already running as the user can
 ///    read the keyring or the process, so it keeps a passer-by out, not a
 ///    local attacker. A forgotten passcode has a way out that costs no data:
-///    deleting the `app_lock_passcode` keyring entry leaves the lock with no
+///    `--reset-app-lock`, run in a terminal, removes the `app_lock_passcode`
+///    entry through the app's own storage, which leaves the lock with no
 ///    credential, and it opens (see [AppLockController]'s note on failing
-///    open).
+///    open, and `app_lock_reset.dart`). It cannot be done from a keyring app:
+///    `flutter_secure_storage` keeps every secret in one keyring item, so
+///    deleting "the passcode" there deletes every saved password with it.
 ///
 ///  * **Windows** — implemented, through Windows Hello:
 ///    `UserConsentVerifier::RequestVerificationForWindowAsync` in C++/WinRT

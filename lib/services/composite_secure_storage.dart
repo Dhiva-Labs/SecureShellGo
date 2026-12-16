@@ -502,3 +502,26 @@ class SecureStorageState {
     return _file = File('${dir.path}/$fileName');
   }
 }
+
+/// The app's secure storage, built the one way the app builds it: the
+/// keyring first, the vault only where there has never been a keyring.
+///
+/// `main.dart` and the `--reset-app-lock` command both use this, so the
+/// reset can never reach a different store from the one the passcode was
+/// saved in. The reset passes no [requestUnlockPassphrase]: it never asks for
+/// the vault's passphrase.
+CompositeSecureStorageBackend createAppSecureStorage({
+  required FlutterSecureStorageBackend keyring,
+  required SecretVault vault,
+  required SecureStorageState state,
+  Future<String?> Function()? requestUnlockPassphrase,
+  void Function(String message)? log,
+}) =>
+    CompositeSecureStorageBackend(
+      log: log,
+      keyring: keyring,
+      vault: vault,
+      keyringAvailable: keyring.isAvailable,
+      state: state,
+      requestUnlockPassphrase: requestUnlockPassphrase,
+    );
