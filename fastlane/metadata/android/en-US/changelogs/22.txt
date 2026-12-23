@@ -1,0 +1,1 @@
+Post-quantum key exchange (ML-KEM and sntrup761), opt-in face unlock for the app lock, a new welcome screen, a Recent row on the host list, and a clearer warning when a server shows a different kind of host key.

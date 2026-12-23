@@ -1,0 +1,1 @@
+SSH and Mosh terminal, SFTP file browser, strict host-key verification

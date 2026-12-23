@@ -1,3 +1,11 @@
+secureshellgo (1.10.1~noble1) noble; urgency=medium
+
+  * A forgotten app-lock passcode can be removed with --reset-app-lock in a
+    terminal. Hosts, saved passwords and keys stay.
+  * The lock screen scrolls when the window is too short to show all of it.
+
+ -- Dhiva Labs <dhivakar1010@gmail.com>  Wed, 23 Dec 2026 23:20:00 +0530
+
 secureshellgo (1.10.0~noble1) noble; urgency=medium
 
   * Post-quantum key exchange: mlkem768x25519-sha256 and

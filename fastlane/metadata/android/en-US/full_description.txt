@@ -1,0 +1,52 @@
+SecureShell Go is an SSH terminal and SFTP file client for servers you run. It checks host keys the way OpenSSH does, keeps your sessions connected while you use other apps, and keeps what it stores on your phone. Free and open source (MIT licence): no account, no ads, no analytics. Also on Windows, Linux and macOS.
+
+TERMINAL
+• xterm-256color terminal, ten colour schemes, bundled JetBrains Mono font, pinch to zoom
+• Extra keys row: Esc, Tab, sticky Ctrl, arrows, Home/End/PgUp/PgDn, ^C ^D ^Z ^L ^R and Paste. It steps aside while a hardware keyboard is typing
+• Find in the scrollback, with match case and regular expressions
+• Long-press a web address to open or copy it
+• Record a session log, as plain text or exactly as received
+• A "Paste N lines?" check before a multi-line paste reaches the shell
+
+SESSIONS THAT STAY UP
+• A foreground service keeps sessions connected while you are in other apps
+• A dead connection is noticed and reconnected, also right after a switch between Wi-Fi and mobile data
+• Keep a host's shell in tmux or GNU screen, so a reconnect lands back in the same shell
+• Mosh: the app starts mosh-server over SSH and runs the terminal over UDP, through network changes and long sleeps. Nothing extra to install on the phone; the server needs mosh-server and its UDP ports open
+
+SIGN-IN
+• Password, private key (OpenSSH or PEM; RSA, ECDSA, ed25519; with passphrase) or keyboard-interactive, for servers that ask for a one-time code
+• OpenSSH user certificates
+• Generate an ed25519 key and install it on a server
+• Jump hosts, each hop checked against its own host key
+• A per-host switch for old routers and NAS boxes that only speak legacy algorithms
+
+SECURITY
+• Trust on first use, with the SHA256 fingerprint shown. A changed host key blocks the connection unless you acknowledge the change
+• Saved passwords and keys are encrypted under an Android Keystore key, never stored in plain text. The trusted-key store is sealed against tampering
+• Optional app lock with your fingerprint, face or screen lock
+• Encrypted backups (Argon2id, AES-256-GCM), saved wherever you choose
+
+REMOTE DESKTOP
+• See and control a server's desktop over the SSH connection you already have: GNOME on Wayland, X11 desktops and Windows, and Macs through Screen Sharing
+• Touch-friendly: a trackpad mode or direct touch, pinch to zoom, and a key bar with Ctrl, Alt, Super and Ctrl+Alt+Del
+• On a server with no screen, start a virtual desktop, or one program on its own, and keep it running to come back to later. What the server is missing can be installed in a click
+• A small agent runs on the server only while you are connected, on its loopback, so no port is opened
+
+FILES
+• SFTP browser on the same connection as the terminal
+• Upload, download, whole-folder download, rename, delete, new folder, permissions, change owner, duplicate
+• Compress to .tar.gz or .zip and extract archives on the server; search the server by name or content
+• Copy between two servers, directly from one to the other or through the phone. Direct copies, compress and extract keep running on the server if the app closes
+• Share files into the app from any other app to upload them
+• Built-in editor with syntax colouring for 20 languages, find and replace, and a save that checks nobody changed the file first
+
+ACROSS YOUR SERVERS
+• Groups, colour tags, search, and quick connect with user@host:port
+• Snippets with {placeholders}
+• Run a command on many servers at once and see each one's output and exit code; push a file to many servers
+• Local, remote and dynamic (SOCKS5) port forwards, on localhost unless you choose otherwise
+• Server stats, a live log tail, systemd services and processes
+
+EVERY SCREEN
+Phones, tablets, foldables and Samsung DeX. On a foldable the terminal and files split at the hinge. With a mouse or trackpad you get split panes, right-click menus and keyboard shortcuts.

@@ -3,9 +3,10 @@
 Releases before 1.4.5 are described on the
 [Releases](https://github.com/Dhiva-Labs/SecureShellGo/releases) page.
 
-## Unreleased
+## 1.10.1 - 2026-12-23
 
 ### Added
+- Store listing text and images for F-Droid (`fastlane/`).
 - A forgotten app-lock passcode on Linux has a way out that keeps your data. Run the app with `--reset-app-lock` in a terminal (`snap run secureshellgo --reset-app-lock` for the snap, `flatpak run com.dhivalabs.secure_shell_go --reset-app-lock` for the Flatpak). It removes only the passcode; hosts, saved passwords and keys stay. It works only from a terminal, so no launcher or link can trigger it. **Forgot passcode?** on the lock screen shows the exact command for your install, with a Copy button.
 
 ### Fixed
