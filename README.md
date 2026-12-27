@@ -58,7 +58,8 @@ release downloads (APK, Linux, Windows, macOS), the Ubuntu PPA
 
 - Version 1.10.0. The Android app is on
   [Google Play](https://play.google.com/store/apps/details?id=com.dhivalabs.secure_shell_go)
-  and is also attached to each release as an APK. The Windows and Linux builds
+  and as an APK on the [releases](https://github.com/Dhiva-Labs/SecureShellGo/releases)
+  that change the Android app. The Windows and Linux builds
   are built and started in CI, but haven't had the testing the Android app has.
 - Windows builds are zip downloads from Releases. Microsoft Store packaging
   exists in the repo ([`store-msix.yml`](.github/workflows/store-msix.yml),
@@ -97,9 +98,11 @@ release downloads (APK, Linux, Windows, macOS), the Ubuntu PPA
   requires an explicit, checkbox-gated override
 - The trust store is sealed with an HMAC whose key lives in the platform's
   protected storage — a tampered or stripped store fails closed and warns you
-- Passwords, private keys and passphrases are stored only in the Android
-  Keystore, Windows Data Protection or the Linux desktop keyring — never in
-  plain text
+- Passwords, private keys and passphrases are protected by the Android
+  Keystore, Windows Data Protection, the macOS Keychain or the Linux desktop
+  keyring, and never stored in plain text. On Linux without a keyring they go
+  into an encrypted file whose key is kept beside it, which is weaker: see
+  [Linux without a keyring](#linux-without-a-keyring)
 
 ### Connections
 - Saved host manager: one-tap connect, last-connected timestamps,
@@ -244,9 +247,11 @@ release downloads (APK, Linux, Windows, macOS), the Ubuntu PPA
 
 ## Install
 
-Download the latest APK from the
-[Releases](https://github.com/Dhiva-Labs/SecureShellGo/releases) page and
-install it (Android 7.0+).
+Install it from
+[Google Play](https://play.google.com/store/apps/details?id=com.dhivalabs.secure_shell_go),
+or download an APK (Android 7.0+) from the
+[Releases](https://github.com/Dhiva-Labs/SecureShellGo/releases) page. A
+release for the desktop apps only has no APK; take the newest one that does.
 
 ### Desktop (Linux, Windows, macOS)
 
@@ -352,6 +357,8 @@ not connect this interface automatically:
 ```bash
 sudo snap connect secureshellgo:password-manager-service
 ```
+
+#### Linux without a keyring
 
 On a machine that has never had a keyring — a headless box or a minimal
 window manager — the app encrypts credentials into its own private file

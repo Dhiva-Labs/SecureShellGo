@@ -1871,7 +1871,9 @@ locations: `~/.ssh`, `~/.gnupg`, `.env` files, `/etc/shadow` and friends,
 `*.key`, `*.p12`, `*.pfx`, `*.ppk`), password databases, shell and client
 histories, `.npmrc`, `.pypirc`, `.git/config`, `.git-credentials`, `.netrc`,
 `.pgpass`, `.my.cnf`, `.htpasswd`, cloud and container credentials (`.aws`,
-`.kube`, `.docker`, `gh`, `gcloud`, `.azure`, `.vault-token`) and process
+`.kube`, `.docker`, `gh`, `gcloud`, `.azure`, `.vault-token`, `rclone.conf`),
+Terraform state and variables, `.envrc`, `wp-config.php`, Kubernetes admin
+configs, mounted container secrets, VPN and key store files, and process
 environments under `/proc`. The full list is `builtInPatterns`, and the app
 shows it under "View built-in blocked paths". The user can add patterns
 under "Extra blocked paths", and can set the built-ins aside with "Read
