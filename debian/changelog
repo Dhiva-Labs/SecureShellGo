@@ -1,3 +1,9 @@
+secureshellgo (1.10.2~noble1) noble; urgency=medium
+
+  * The AI Bridge's built-in list of blocked paths is longer.
+
+ -- Dhiva Labs <dhivakar1010@gmail.com>  Mon, 28 Dec 2026 10:00:00 +0530
+
 secureshellgo (1.10.1~noble1) noble; urgency=medium
 
   * A forgotten app-lock passcode can be removed with --reset-app-lock in a

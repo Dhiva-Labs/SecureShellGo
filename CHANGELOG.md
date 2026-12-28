@@ -3,7 +3,7 @@
 Releases before 1.4.5 are described on the
 [Releases](https://github.com/Dhiva-Labs/SecureShellGo/releases) page.
 
-## Unreleased
+## 1.10.2 - 2026-12-28
 
 ### Changed
 - The AI Bridge's built-in list of blocked paths is longer. If an assistant needs one of them on purpose, "Read sensitive paths" still sets the list aside.
