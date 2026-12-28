@@ -76,7 +76,6 @@ void main() {
         '/srv/app/x.key.txt',
         '/srv/app/x.pem.bak',
         '/srv/app/environment',
-        '/srv/app/.envrc',
         '/srv/app/my.env',
         '/srv/app/sshd/notes',
         '/srv/app/.ssh_backup/notes',
@@ -244,6 +243,97 @@ void main() {
         '/home/u/.my.cnf',
       ]) {
         blocked(path);
+      }
+    });
+
+    test('tool, infrastructure and service credentials are blocked', () {
+      for (final path in [
+        '/home/u/.config/rclone/rclone.conf',
+        '/srv/backup/rclone.conf',
+        '/var/www/html/wp-config.php',
+        '/var/www/html/wp-config.php.bak',
+        '/srv/infra/terraform.tfstate',
+        '/srv/infra/terraform.tfstate.backup',
+        '/srv/infra/terraform.tfstate.d/prod/terraform.tfstate',
+        '/srv/infra/prod.tfvars',
+        '/srv/infra/prod.auto.tfvars.json',
+        '/srv/app/.envrc',
+        '/etc/kubernetes/admin.conf',
+        '/etc/kubernetes/super-admin.conf',
+        '/etc/kubernetes/kubelet.conf',
+        '/etc/kubernetes/pki/sa.pub',
+        '/etc/rancher/k3s/k3s.yaml',
+        '/var/lib/rancher/k3s/server/token',
+        '/var/lib/rancher/k3s/server/node-token',
+        '/var/lib/kubelet/pki/kubelet-client-current.pem',
+        '/run/secrets/db_password',
+        '/var/run/secrets/kubernetes.io/serviceaccount/token',
+        '/run/user/1000/containers/auth.json',
+        '/home/u/.dockercfg',
+        '/home/u/.s3cfg',
+        '/home/u/.boto',
+        '/home/u/.aws/sso/cache/ab12.json',
+        '/home/u/.aws/cli/cache/ab12.json',
+        '/home/u/.config/doctl/config.yaml',
+        '/home/u/.config/glab-cli/config.yml',
+        '/home/u/.config/hub',
+        '/home/u/.cargo/credentials.toml',
+        '/home/u/.cargo/credentials',
+        '/home/u/.gem/credentials',
+        '/home/u/.m2/settings.xml',
+        '/home/u/.gradle/gradle.properties',
+        '/home/u/.composer/auth.json',
+        '/home/u/.config/composer/auth.json',
+        '/srv/app/.yarnrc.yml',
+        '/home/u/.terraformrc',
+        '/home/u/.terraform.d/credentials.tfrc.json',
+        '/srv/ansible/.vault_pass.txt',
+        '/home/u/.config/sops/age/keys.txt',
+        '/srv/traefik/acme.json',
+        '/srv/app/release.jks',
+        '/srv/app/upload.keystore',
+        '/etc/krb5.keytab',
+        '/home/u/passwords.kdb',
+        '/etc/openvpn/client.ovpn',
+        '/home/u/.local/share/keyrings/login.keyring',
+        '/home/u/.local/share/fish/fish_history',
+        '/home/u/.mariadb_history',
+        '/home/u/.sqlite_history',
+        '/home/u/.node_repl_history',
+        '/home/u/.irb_history',
+        '/root/.smbcredentials',
+        '/etc/wireguard/wg0.conf',
+        '/etc/ipsec.secrets',
+        '/etc/ppp/chap-secrets',
+        '/etc/NetworkManager/system-connections/Home.nmconnection',
+        '/etc/mysql/debian.cnf',
+      ]) {
+        blocked(path);
+      }
+    });
+
+    test('files next to those stay readable', () {
+      for (final path in [
+        '/var/www/html/wp-config-sample.php',
+        '/var/www/html/wp-settings.php',
+        '/srv/infra/main.tf',
+        '/srv/infra/tfstate.md',
+        '/srv/infra/variables.tf',
+        '/etc/kubernetes/manifests/kube-apiserver.yaml',
+        '/etc/rancher/k3s/config.yaml',
+        '/var/log/containers/web.log',
+        '/home/u/.aws/config',
+        '/home/u/.cargo/config.toml',
+        '/home/u/.m2/wrapper.xml',
+        '/srv/app/gradle.properties',
+        '/srv/app/composer.json',
+        '/etc/ppp/options',
+        '/etc/NetworkManager/NetworkManager.conf',
+        '/etc/mysql/debian-start',
+        '/srv/traefik/traefik.yml',
+        '/run/secretservice.pid',
+      ]) {
+        allowed(path);
       }
     });
 
